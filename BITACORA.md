@@ -139,3 +139,20 @@ Se certificó el flujo completo de telemetría y geocercas en el dispositivo mó
 * **En el Celular (Almacenamiento Interno)**:
   * 📁 Carpeta Descargas: `/sdcard/Download/ServiciosFLM.apk` *(Listo para abrir con el Administrador de Archivos)*
 
+---
+
+## 🛡️ 7. Auditoría de Seguridad Integral y Endurecimiento (Hardening Fase 1)
+
+* **Fecha de Ejecución**: Noviembre 2026.
+* **Calificación Obtenida**: 8.6 / 10 (Sólida).
+* **Documento Detallado**: [`INFORME_AUDITORIA_SEGURIDAD_FLM.md`](file:///home/tecnologia17/.gemini/antigravity/brain/11c647b2-f3ad-4fa8-80fb-22eecacb7d64/INFORME_AUDITORIA_SEGURIDAD_FLM.md).
+* **Mejoras Implementadas en Fase 1**:
+  1. **Agente Móvil (`inventory-telemetry-agent`)**:
+     * `ValidateAdminPinUseCase.kt`: Implementación de comparación en tiempo constante con `MessageDigest.isEqual(...)` para mitigar ataques de temporización (*timing attacks*) sobre el hash del PIN administrativo.
+     * `network_security_config.xml`: Restricción estricta de certificados de usuario únicamente al bloque `<debug-overrides>`. En producción (`base-config`), solo se aceptan certificados raíz del sistema, previniendo intercepción HTTPS mediante proxies con CA de usuario.
+     * Pruebas unitarias: 100% exitosas con `./gradlew test` (51 tareas procesadas sin errores).
+  2. **Backend Central (`inventory-node`)**:
+     * `src/index.ts`: Validación a prueba de fallos (*fail-safe*) que bloquea el arranque en producción si `SESSION_SECRET` está ausente o utiliza el valor por defecto.
+     * `PasswordHasher.ts` & `test_security_suite.ts`: Verificación exitosa de los 14 casos de prueba de seguridad (scryptSync, timingSafeEqual, validación binaria por Magic Bytes, protección contra path traversal y caducidad de enlaces mágicos).
+
+

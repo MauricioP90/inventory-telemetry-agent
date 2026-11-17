@@ -88,7 +88,9 @@ class ValidateAdminPinUseCase(
 
     private fun validateLocalHashDirect(enteredSecret: String): Boolean {
         val calculatedHash = computeSha256(salt + enteredSecret.trim())
-        return calculatedHash.equals(expectedHash, ignoreCase = true)
+        val calcBytes = calculatedHash.lowercase().toByteArray(Charsets.UTF_8)
+        val expectedBytes = expectedHash.lowercase().toByteArray(Charsets.UTF_8)
+        return MessageDigest.isEqual(calcBytes, expectedBytes)
     }
 
     private fun validateLocalHash(enteredSecret: String, currentTimeMillis: Long): AuthResult {

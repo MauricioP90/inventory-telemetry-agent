@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Configuración para pruebas en red local y entornos corporativos -->
+    <!-- Configuración para producción: solo certificados del sistema autorizados -->
     <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Permitir certificados de usuario únicamente durante depuración (debug) -->
+    <debug-overrides>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />
         </trust-anchors>
-    </base-config>
+    </debug-overrides>
 
     <!-- Permitir tráfico HTTP en IPs locales privadas para pruebas de laboratorio / desarrollo -->
     <domain-config cleartextTrafficPermitted="true">
