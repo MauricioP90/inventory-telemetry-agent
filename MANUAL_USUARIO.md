@@ -120,7 +120,7 @@ En el diálogo de enrolamiento que se abrirá:
    * Red local Wi-Fi: `http://192.168.1.X:3000`
    * Servidor de Producción: `https://inventario.flotalamacarena.com`
 3. **API Key de Telemetría**: `flm-telemetry-secret-key-2026`
-4. **Intervalo de Latido**: `15` minutos (recomendado) o el deseado.
+4. **Intervalo de Latido**: `60` minutos (recomendado por defecto; configurable entre `15` y `480` minutos).
 5. Presiona **"Guardar y Enrolar"**.
 
 ### Paso 5: Conceder los Permisos del Sistema Operativo

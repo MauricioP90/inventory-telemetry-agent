@@ -148,7 +148,7 @@
                 android:layout_height="wrap_content"
                 android:inputType="number"
                 android:maxLines="1"
-                android:text="15" />
+                android:text="60" />
         </com.google.android.material.textfield.TextInputLayout>
 
     </LinearLayout>

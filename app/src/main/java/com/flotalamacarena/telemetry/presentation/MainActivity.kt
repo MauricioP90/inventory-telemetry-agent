@@ -267,7 +267,7 @@ class MainActivity : AppCompatActivity() {
                 val placa = dialogBinding.etPlaca.text.toString().trim()
                 val serverUrl = dialogBinding.etServerUrl.text.toString().trim()
                 val apiKey = dialogBinding.etApiKey.text.toString().trim()
-                val interval = dialogBinding.etInterval.text.toString().toIntOrNull() ?: 15
+                val interval = dialogBinding.etInterval.text.toString().toIntOrNull() ?: DeviceConfig.DEFAULT_INTERVAL_MINUTES
 
                 when (val result = saveConfigUseCase.execute(
                     placa = placa,
