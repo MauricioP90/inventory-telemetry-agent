@@ -16,7 +16,9 @@ import com.flotalamacarena.telemetry.domain.ports.ConfigRepository
  */
 class SecureConfigRepository(
     private val context: Context,
-    private val defaultServerUrl: String = DeviceConfig.DEFAULT_SERVER_URL
+    private val defaultServerUrl: String = DeviceConfig.DEFAULT_SERVER_URL,
+    private val prefsName: String = ENCRYPTED_PREFS_NAME,
+    private val fallbackPrefsName: String = FALLBACK_PREFS_NAME
 ) : ConfigRepository {
 
     private val prefs: SharedPreferences by lazy {
@@ -31,14 +33,14 @@ class SecureConfigRepository(
 
             EncryptedSharedPreferences.create(
                 context,
-                ENCRYPTED_PREFS_NAME,
+                prefsName,
                 masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
         } catch (e: Exception) {
             Log.w(TAG, "Keystore no disponible o error al iniciar EncryptedSharedPreferences. Usando almacenamiento privado de respaldo: ${e.message}")
-            context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+            context.getSharedPreferences(fallbackPrefsName, Context.MODE_PRIVATE)
         }
     }
 

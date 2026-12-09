@@ -15,7 +15,11 @@ import java.util.concurrent.TimeUnit
 /**
  * Gestor central de programación de tareas en segundo plano mediante WorkManager.
  */
-class TelemetryWorkScheduler(private val context: Context) {
+class TelemetryWorkScheduler(
+    private val context: Context,
+    private val periodicWorkName: String = DEFAULT_WORK_NAME_PERIODIC,
+    private val onetimeWorkName: String = DEFAULT_WORK_NAME_ONETIME
+) {
 
     private val workManager: WorkManager by lazy {
         WorkManager.getInstance(context)
@@ -40,7 +44,7 @@ class TelemetryWorkScheduler(private val context: Context) {
             .build()
 
         workManager.enqueueUniquePeriodicWork(
-            TelemetryWorker.WORK_NAME_PERIODIC,
+            periodicWorkName,
             ExistingPeriodicWorkPolicy.UPDATE,
             periodicWorkRequest
         )
@@ -62,7 +66,7 @@ class TelemetryWorkScheduler(private val context: Context) {
             .build()
 
         workManager.enqueueUniqueWork(
-            TelemetryWorker.WORK_NAME_ONETIME,
+            onetimeWorkName,
             ExistingWorkPolicy.REPLACE,
             oneTimeRequest
         )
@@ -74,13 +78,15 @@ class TelemetryWorkScheduler(private val context: Context) {
      * Detiene todas las tareas programadas (útil al desenrolar el equipo).
      */
     fun cancelAllTelemetry() {
-        workManager.cancelUniqueWork(TelemetryWorker.WORK_NAME_PERIODIC)
-        workManager.cancelUniqueWork(TelemetryWorker.WORK_NAME_ONETIME)
+        workManager.cancelUniqueWork(periodicWorkName)
+        workManager.cancelUniqueWork(onetimeWorkName)
         Log.i(TAG, "🛑 Tareas de telemetría canceladas.")
     }
 
     companion object {
         private const val TAG = "TelemetryWorkScheduler"
         private const val MIN_WORKMANAGER_INTERVAL_MINUTES = 15
+        private const val DEFAULT_WORK_NAME_PERIODIC = "telemetry_periodic_work"
+        private const val DEFAULT_WORK_NAME_ONETIME = "telemetry_onetime_work"
     }
 }

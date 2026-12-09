@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -29,6 +30,7 @@ import com.flotalamacarena.telemetry.databinding.DialogAdminConfigBinding
 import com.flotalamacarena.telemetry.databinding.DialogForgotPasswordBinding
 import com.flotalamacarena.telemetry.domain.models.DeviceConfig
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
+import com.flotalamacarena.telemetry.infrastructure.config.AppBrandDefaults
 import com.flotalamacarena.telemetry.infrastructure.device.AndroidDeviceHealthProvider
 import com.flotalamacarena.telemetry.infrastructure.location.HybridLocationProvider
 import com.flotalamacarena.telemetry.infrastructure.network.DeviceIpResolver
@@ -53,11 +55,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
 
     // Inyección de dependencias limpia de infraestructura y casos de uso
-    private val configRepo by lazy { SecureConfigRepository(this, BuildConfig.DEFAULT_SERVER_URL) }
+    private val configRepo by lazy {
+        SecureConfigRepository(
+            context = this,
+            defaultServerUrl = AppBrandDefaults.defaultServerUrl,
+            prefsName = BuildConfig.PREFS_NAME,
+            fallbackPrefsName = BuildConfig.FALLBACK_PREFS_NAME
+        )
+    }
     private val locationProvider by lazy { HybridLocationProvider(this) }
     private val telemetryGateway by lazy { HttpTelemetryGateway() }
     private val ipResolver by lazy { DeviceIpResolver() }
     private val deviceHealthProvider by lazy { AndroidDeviceHealthProvider(this) }
+    private val workScheduler by lazy {
+        TelemetryWorkScheduler(
+            context = this,
+            periodicWorkName = BuildConfig.WORK_NAME_PERIODIC,
+            onetimeWorkName = BuildConfig.WORK_NAME_ONETIME
+        )
+    }
 
     private val getConfigUseCase by lazy { GetDeviceConfigUseCase(configRepo) }
     private val saveConfigUseCase by lazy { SaveDeviceConfigUseCase(configRepo) }
@@ -65,8 +81,11 @@ class MainActivity : AppCompatActivity() {
         ValidateAdminPinUseCase(
             configRepository = configRepo,
             telemetryGateway = telemetryGateway,
-            defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
-            defaultApiKey = BuildConfig.DEFAULT_API_KEY
+            defaultServerUrl = AppBrandDefaults.defaultServerUrl,
+            defaultApiKey = BuildConfig.DEFAULT_API_KEY,
+            defaultFallbackDeviceId = BuildConfig.DEFAULT_DEVICE_LABEL,
+            salt = BuildConfig.ADMIN_SALT,
+            expectedHash = BuildConfig.ADMIN_HASH
         )
     }
     private val sendHeartbeatUseCase by lazy {
@@ -109,10 +128,28 @@ class MainActivity : AppCompatActivity() {
         setupListeners()
     }
 
+    private var isPasswordVisible = false
+
     private fun setupListeners() {
         // Botón Ingresar del formulario de login corporativo (Acceso 1)
         binding.btnLogin.setOnClickListener {
             handleLoginAttempt()
+        }
+
+        // Toggle sutil para mostrar u ocultar contraseña
+        binding.btnTogglePassword.setOnClickListener {
+            isPasswordVisible = !isPasswordVisible
+            val currentTypeface = binding.etPassword.typeface
+            binding.etPassword.inputType = if (isPasswordVisible) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            binding.etPassword.typeface = currentTypeface
+            binding.etPassword.setSelection(binding.etPassword.text?.length ?: 0)
+            binding.btnTogglePassword.setImageResource(
+                if (isPasswordVisible) R.drawable.ic_visibility else R.drawable.ic_visibility_off
+            )
         }
 
         // Enlace "¿Olvidó su contraseña?" abre diálogo creíble de recuperación
@@ -203,7 +240,7 @@ class MainActivity : AppCompatActivity() {
 
         dialogBinding.etPlaca.setText(currentConfig.placa)
         dialogBinding.etServerUrl.setText(
-            currentConfig.serverUrl.ifBlank { BuildConfig.DEFAULT_SERVER_URL }
+            currentConfig.serverUrl.ifBlank { AppBrandDefaults.defaultServerUrl }
         )
         dialogBinding.etApiKey.setText(
             currentConfig.apiKey.ifBlank { BuildConfig.DEFAULT_API_KEY }
@@ -277,7 +314,7 @@ class MainActivity : AppCompatActivity() {
                     requireHttps = BuildConfig.REQUIRE_HTTPS
                 )) {
                     is SaveDeviceConfigUseCase.Result.Success -> {
-                        TelemetryWorkScheduler(this@MainActivity).schedulePeriodicTelemetry(interval)
+                        workScheduler.schedulePeriodicTelemetry(interval)
                         showSnackbar("✅ Dispositivo enrolado exitosamente.")
                         dialog.dismiss()
                         checkAllPermissions()
@@ -301,7 +338,7 @@ class MainActivity : AppCompatActivity() {
                     .setMessage("¿Desea eliminar las credenciales y desvincular este dispositivo?")
                     .setPositiveButton("Sí, Desenrolar") { _, _ ->
                         configRepo.clearConfig()
-                        TelemetryWorkScheduler(this@MainActivity).cancelAllTelemetry()
+                        workScheduler.cancelAllTelemetry()
                         showSnackbar("Dispositivo desenrolado correctamente.")
                         dialog.dismiss()
                     }

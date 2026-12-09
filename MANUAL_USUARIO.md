@@ -31,7 +31,7 @@ El instalador compilado listo para usar se encuentra en las siguientes ubicacion
 * **Acceso Directo (Raíz del Proyecto)**:  
   📁 [`/home/tecnologia17/desarrollo/inventory-telemetry-agent/ServiciosFLM.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/ServiciosFLM.apk) *(18 MB)*
 * **Ruta de Compilación Gradle**:  
-  📁 [`app/build/outputs/apk/debug/app-debug.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/build/outputs/apk/debug/app-debug.apk)
+  📁 [`app/build/outputs/apk/flm/debug/app-flm-debug.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/build/outputs/apk/flm/debug/app-flm-debug.apk) *(y variantes `release` optimizadas en `app/build/outputs/apk/flm/release/` y `generic/release/`)*
 
 ### En el Celular de Prueba:
 * **Carpeta Descargas**:  
@@ -50,20 +50,26 @@ cd /home/tecnologia17/desarrollo/inventory-telemetry-agent
 ```
 
 ### Paso 2: Ejecutar la compilación
-* **Versión de Desarrollo / Pruebas (Debug)**:
+El proyecto soporta múltiples marcas (*Product Flavors*: `flm` para Flota La Macarena y `generic` como base White-Label):
+
+* **Versión de Desarrollo / Pruebas (Flota La Macarena Debug)**:
   ```bash
-  ./gradlew assembleDebug
+  ./gradlew assembleFlmDebug
   ```
-* **Versión Optimizada para Producción (Release)**:
+* **Versión Optimizada para Producción (Flota La Macarena Release)**:
   ```bash
-  ./gradlew assembleRelease
+  ./gradlew assembleFlmRelease
+  ```
+* **Versión Genérica White-Label (para otros proyectos/empresas)**:
+  ```bash
+  ./gradlew assembleGenericRelease
   ```
 
 ### Paso 3: Copiar y desplegar el nuevo APK
 Una vez compilado, copia el binario a la raíz y al celular conectado con un solo comando:
 ```bash
-# Copiar a la raíz del proyecto
-cp app/build/outputs/apk/debug/app-debug.apk ServiciosFLM.apk
+# Copiar a la raíz del proyecto (ejemplo flavor flm debug)
+cp app/build/outputs/apk/flm/debug/app-flm-debug.apk ServiciosFLM.apk
 
 # Instalar directamente en el celular conectado por USB
 adb install -r ServiciosFLM.apk
@@ -110,7 +116,7 @@ El proceso de enrolamiento se realiza **una sola vez** al entregar el equipo a l
 3. Presiona **INGRESAR**.
 
 > [!CAUTION]
-> **Bloqueo de Seguridad**: Si se ingresa una contraseña incorrecta 3 veces consecutivas, la app se bloqueará por **5 minutos (300 segundos)** con un contador en pantalla.
+> **Bloqueo de Seguridad**: Si se ingresa una contraseña incorrecta **3 veces consecutivas**, la app se bloqueará localmente por **5 minutos (300 segundos)** con un contador en pantalla. Adicionalmente, el servidor central limita a **5 intentos cada 15 minutos** (`HTTP 429`), mostrando el tiempo de espera cuando aplique.
 
 ### Paso 4: Completar los Parámetros del Dispositivo
 En el diálogo de enrolamiento que se abrirá:
@@ -124,13 +130,25 @@ En el diálogo de enrolamiento que se abrirá:
 5. Presiona **"Guardar y Enrolar"**.
 
 ### Paso 5: Conceder los Permisos del Sistema Operativo
-La aplicación te solicitará dos permisos vitales en Android:
+La aplicación te solicitará permisos vitales en Android:
 1. **Permiso de Ubicación**:
    * Selecciona **"Mientras la app esté en uso"**, y cuando el sistema abra la configuración de Android, cambia la opción a:  
      👉 **"Permitir todo el tiempo"** (*Allow all the time*).  
      *(Esto permite que el equipo reporte incluso con la pantalla apagada o en el bolsillo).*
 2. **Exención de Optimización de Batería**:
    * Presiona **Permitir** en el cuadro de diálogo para evitar que Android congele el proceso al entrar en reposo.
+   * **En dispositivos Xiaomi / MIUI (Uso de batería)**: cuando se abra la pantalla de *Ahorro de batería*, selecciona la primera opción:  
+     👉 **"Sin restricciones"** (*El economizador de batería no restringe la actividad de las aplicaciones*).
+
+### Paso 6: Evitar Hibernación y Revocación Automática de Permisos (Obligatorio en Android 11–17)
+> [!IMPORTANT]
+> Como la aplicación opera en segundo plano y el operario no abre manualmente la pantalla de login con frecuencia, Android 11+ y MIUI pueden hibernar la app tras un tiempo sin uso y **revocar automáticamente el permiso de GPS**, lo cual dispararía alertas de sabotaje (`PERMISOS_UBICACION_REVOCADOS`).
+
+Antes de entregar el teléfono o terminal POS al usuario final:
+1. Abre **Ajustes → Aplicaciones → Servicios FLM** (*Info. de la aplicación*).
+2. Desactiva la casilla / interruptor:  
+   👉 **"Pausar la actividad de la aplicación si no se utiliza"** *(en algunos equipos aparece como **"Eliminar permisos si no se usa la app"** o dentro de **Permisos** / **Aplicaciones sin uso**)*.
+3. *(En Xiaomi / MIUI / POS con ahorro agresivo)*: si está disponible en la misma ficha, activa **Inicio automático** (*Autostart*) para garantizar la reactivación inmediata tras cualquier reinicio.
 
 ---
 

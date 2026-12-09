@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paleta Corporativa Flota La Macarena (Flavor flm) -->
+    <color name="brand_secondary_dark">#0B5D34</color>
+    <color name="brand_secondary_primary">#148A43</color>
+    <color name="brand_secondary_light">#E8F5E9</color>
+    <color name="brand_primary">#F15A24</color>
+    <color name="brand_primary_dark">#D44310</color>
+    <color name="brand_accent">#F28C28</color>
+    <color name="launcher_icon_bg">#1A3254</color>
+</resources>

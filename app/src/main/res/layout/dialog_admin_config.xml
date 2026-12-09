@@ -14,7 +14,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Gestión de Dispositivo (TI)"
-            android:textColor="@color/macarena_orange_primary"
+            android:textColor="@color/brand_primary"
             android:textSize="20sp"
             android:textStyle="bold" />
 
@@ -77,7 +77,7 @@
                     android:text="Sincronizar Latido Ahora"
                     android:textSize="11sp"
                     app:cornerRadius="19dp"
-                    android:backgroundTint="@color/macarena_orange_primary" />
+                    android:backgroundTint="@color/brand_primary" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -87,8 +87,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:hint="Placa / Serial del Activo"
-            app:boxStrokeColor="@color/macarena_orange_primary"
-            app:hintTextColor="@color/macarena_orange_primary">
+            app:boxStrokeColor="@color/brand_primary"
+            app:hintTextColor="@color/brand_primary">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etPlaca"
@@ -104,8 +104,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:hint="URL del Backend Receptor"
-            app:boxStrokeColor="@color/macarena_orange_primary"
-            app:hintTextColor="@color/macarena_orange_primary">
+            app:boxStrokeColor="@color/brand_primary"
+            app:hintTextColor="@color/brand_primary">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etServerUrl"
@@ -121,8 +121,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:hint="API Key (X-Device-Api-Key)"
-            app:boxStrokeColor="@color/macarena_orange_primary"
-            app:hintTextColor="@color/macarena_orange_primary"
+            app:boxStrokeColor="@color/brand_primary"
+            app:hintTextColor="@color/brand_primary"
             app:passwordToggleEnabled="true">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -139,8 +139,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:hint="Intervalo de latido (minutos)"
-            app:boxStrokeColor="@color/macarena_orange_primary"
-            app:hintTextColor="@color/macarena_orange_primary">
+            app:boxStrokeColor="@color/brand_primary"
+            app:hintTextColor="@color/brand_primary">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/etInterval"

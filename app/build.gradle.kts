@@ -42,6 +42,69 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    flavorDimensions += "brand"
+    productFlavors {
+        create("flm") {
+            dimension = "brand"
+            applicationId = "com.flotalamacarena.telemetry"
+            val flmProdUrl = secretsProps.getProperty("PRODUCTION_SERVER_URL")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "https://inventario.flotalamacarena.com"
+            val flmSalt = secretsProps.getProperty("ADMIN_SALT")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "FLM_TELEMETRY_SALT_2026_MACARENA"
+            val flmHash = secretsProps.getProperty("ADMIN_HASH")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "85f7c912e02e64abe758c264adaa3140cfd57f18e20ec71ee3777c1b2770472c"
+
+            buildConfigField("String", "BRAND_NAME", buildConfigString("Flota La Macarena"))
+            buildConfigField("String", "DEFAULT_DEVICE_LABEL", buildConfigString("FLM-DEVICE"))
+            buildConfigField("String", "PROD_SERVER_URL", buildConfigString(flmProdUrl))
+            buildConfigField("String", "PREFS_NAME", buildConfigString("macarena_telemetry_secure_prefs"))
+            buildConfigField("String", "FALLBACK_PREFS_NAME", buildConfigString("macarena_telemetry_fallback_prefs"))
+            buildConfigField("String", "WORK_NAME_PERIODIC", buildConfigString("macarena_telemetry_periodic_work"))
+            buildConfigField("String", "WORK_NAME_ONETIME", buildConfigString("macarena_telemetry_onetime_work"))
+            buildConfigField("String", "ADMIN_SALT", buildConfigString(flmSalt))
+            buildConfigField("String", "ADMIN_HASH", buildConfigString(flmHash))
+        }
+        create("generic") {
+            dimension = "brand"
+            applicationId = secretsProps.getProperty("WHITE_LABEL_APP_ID")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "com.telemetry.agent"
+            val wlBrand = secretsProps.getProperty("WHITE_LABEL_BRAND_NAME")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "Enterprise Telemetry"
+            val wlProdUrl = secretsProps.getProperty("WHITE_LABEL_SERVER_URL")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "https://telemetry.empresa.com"
+            val wlSalt = secretsProps.getProperty("WHITE_LABEL_ADMIN_SALT")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "CORP_TELEMETRY_SALT_2026"
+            val wlHash = secretsProps.getProperty("WHITE_LABEL_ADMIN_HASH")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "ac95ff0e6cb34a0c6003a41648fc7dbc67b7eccf434a22e535e35a51f601eb8f"
+
+            buildConfigField("String", "BRAND_NAME", buildConfigString(wlBrand))
+            buildConfigField("String", "DEFAULT_DEVICE_LABEL", buildConfigString("CORP-DEVICE"))
+            buildConfigField("String", "PROD_SERVER_URL", buildConfigString(wlProdUrl))
+            buildConfigField("String", "PREFS_NAME", buildConfigString("telemetry_secure_prefs"))
+            buildConfigField("String", "FALLBACK_PREFS_NAME", buildConfigString("telemetry_fallback_prefs"))
+            buildConfigField("String", "WORK_NAME_PERIODIC", buildConfigString("telemetry_periodic_work"))
+            buildConfigField("String", "WORK_NAME_ONETIME", buildConfigString("telemetry_onetime_work"))
+            buildConfigField("String", "ADMIN_SALT", buildConfigString(wlSalt))
+            buildConfigField("String", "ADMIN_HASH", buildConfigString(wlHash))
+        }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -64,14 +127,9 @@ android {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
-            val prodUrl = secretsProps.getProperty("PRODUCTION_SERVER_URL")
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?: "https://inventario.flotalamacarena.com"
             val prodApiKey = secretsProps.getProperty("DEVICE_TELEMETRY_API_KEY")
                 ?.trim()
                 ?: ""
-            buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString(prodUrl))
             buildConfigField("String", "DEFAULT_API_KEY", buildConfigString(prodApiKey))
             buildConfigField("boolean", "REQUIRE_HTTPS", "true")
         }
@@ -82,7 +140,6 @@ android {
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
                 ?: "flm-telemetry-secret-key-2026"
-            buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString("http://localhost:3000"))
             buildConfigField("String", "DEFAULT_API_KEY", buildConfigString(debugApiKey))
             buildConfigField("boolean", "REQUIRE_HTTPS", "false")
         }

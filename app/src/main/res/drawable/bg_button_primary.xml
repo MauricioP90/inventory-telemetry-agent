@@ -4,8 +4,7 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="26dp" />
-            <solid android:color="@color/macarena_orange_primary" />
+            <solid android:color="@color/brand_primary" />
         </shape>
     </item>
 </ripple>
-

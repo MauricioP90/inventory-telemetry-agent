@@ -182,6 +182,33 @@ class ValidateAdminPinUseCaseTest {
         assertEquals(0, fakeGateway.callsCount)
     }
 
+    @Test
+    fun `flavor white-label generic debe autenticar con su propio salt, hash y fallback deviceId`() = runBlocking {
+        fakeRepo.setConfigData(
+            DeviceConfig(
+                placa = "",
+                serverUrl = "https://telemetry.empresa.com",
+                apiKey = "corp-key",
+                isEnrolled = false
+            )
+        )
+        fakeGateway.authResponseToReturn = AdminAuthResult.NetworkUnavailable("Offline")
+
+        val genericUseCase = ValidateAdminPinUseCase(
+            configRepository = fakeRepo,
+            telemetryGateway = fakeGateway,
+            defaultServerUrl = "https://telemetry.empresa.com",
+            defaultApiKey = "corp-key",
+            defaultFallbackDeviceId = "CORP-DEVICE",
+            salt = "CORP_TELEMETRY_SALT_2026",
+            expectedHash = "ac95ff0e6cb34a0c6003a41648fc7dbc67b7eccf434a22e535e35a51f601eb8f"
+        )
+
+        val result = genericUseCase.execute("Admin#2026")
+        assertTrue(result is ValidateAdminPinUseCase.AuthResult.Success)
+        assertEquals("CORP-DEVICE", fakeGateway.lastPlacaChecked)
+    }
+
     class FakeConfigRepository : ConfigRepository {
         private var storedConfig = DeviceConfig()
 
@@ -200,6 +227,7 @@ class ValidateAdminPinUseCaseTest {
     class FakeTelemetryGateway : TelemetryGateway {
         var authResponseToReturn: AdminAuthResult? = null
         var lastPasswordChecked: String? = null
+        var lastPlacaChecked: String? = null
         var callsCount: Int = 0
 
         override suspend fun sendHeartbeat(
@@ -215,6 +243,7 @@ class ValidateAdminPinUseCaseTest {
             password: String
         ): AdminAuthResult {
             callsCount++
+            lastPlacaChecked = placa
             lastPasswordChecked = password
             return authResponseToReturn ?: if (password == "NuevaClaveRemota2027") {
                 AdminAuthResult.Authorized

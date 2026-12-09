@@ -51,6 +51,7 @@ Este documento es la **guía central y bitácora de seguimiento** del desarrollo
 | **Fase 5.11** | **Telemetría de Diagnóstico de Hardware y Conectividad (E2E)**: Captura nativa en Android (`AndroidDeviceHealthProvider`) y persistencia/visualización en `cross_Inventory` de `precisionMetros`, `gpsProveedor`, `bateriaNivel`, `bateriaCargando`, `redTipo` e `isMock` explícito con migración `1783600000000`. | `DeviceHealthSnapshot.kt`, `AndroidDeviceHealthProvider.kt`, `SendHeartbeatUseCase.kt`, `1783600000000-AddTelemetryDeviceDiagnostics.ts`, `telemetria-tab.component.html`, `inventory-table.component.ts` | ✅ **Completado** | ✅ Sí (09/Dic/2026) |
 | **Fase 5.12** | **Certificación de Regresión Física en Vivo (Xiaomi `M2006C3MG` / Placa `1528-003000`)**: Validación E2E vía `adb reverse` de latido `CONFORME` (`0.10 km`), persistencia real de diagnóstico (`10.83–10.92 m`, `fused`, batería `51–53%` cargando, red `CELULAR`) y transición automática `CONTROVERSIA_UBICACION (PENDIENTE)` ➔ `RESUELTA (AUTO_NORMALIZADA)`. | Dispositivo físico + `inventory-node` + PostgreSQL | ✅ **Certificado en Smartphone** *(pendiente réplica en POS Android 11)* | ✅ Sí (09/Dic/2026) |
 | **Fase 5.13** | **Normalización Cruzada y Compactación `CONFORME` (ADR-009)**: Intervalo predeterminado unificado a `60` min (`15..480` min) en agente móvil (`DeviceConfig.kt`, `MainActivity.kt`, `dialog_admin_config.xml`, `MANUAL_USUARIO.md`) + implementación de `refreshConformingSnapshot()` en `inventory-node` (`4bc7c58`, `test:security` 72/72). | `DeviceConfig.kt`, `MainActivity.kt`, `dialog_admin_config.xml`, `MANUAL_USUARIO.md`, `RegisterDeviceHeartbeat.ts` | ✅ **Completado y Certificado** | ✅ Sí (09/Dic/2026) |
+| **Fase 5.14** | **Reforma White-Label Multi-Marca (`flm` vs `generic`) & Pulido UI/UX**: Desacoplamiento de identidad visual y textos hacia tokens semánticos (`brand_primary`, `brand_secondary_*`, `img_brand_logo`), creación de `productFlavors` (`flm` conserva microbús con ícono adaptativo centrado `#1A3254` y `prefs` existentes; `generic` entrega base neutral de **3.4 MB** en release con vector propio y `secrets.properties` configurable), más pulido de login (`➔ INGRESAR` centrado y toggle de contraseña). | `app/build.gradle.kts`, `AppBrandDefaults.kt`, `src/main/res/*`, `src/flm/res/*`, `src/generic/res/*`, `MANUAL_USUARIO.md` | ✅ **Completado y Verificado** | ✅ Sí (09/Dic/2026) |
 
 ---
 
@@ -186,8 +187,11 @@ Alineado con la **Sección 7** de [`docs/AGENTE_TELEMETRIA_MOVIL.md`](file:///ho
 4. **Regresión física en POS / Android 11–17** — ✅ **Certificado en Smartphone Android (09/Dic/2026)** / ⏳ **Pendiente en POS Ciontek CS30 / Topwise T6D**:
    * ✅ Verificado en vivo en Xiaomi `M2006C3MG` (`1528-003000`): permiso `"Permitir todo el tiempo"` + `"Sin restricciones"` de batería en MIUI, latido `CONFORME` (`0.10 km`), métricas `precision_metros: 10.83–10.92 m`, `gps_proveedor: fused`, `bateria_nivel: 51–53%`, `red_tipo: CELULAR` y cierre automático `AUTO_NORMALIZADA` tras controversia abierta.
    * ⏳ Repetir validación en terminales POS Android 11+ al desplegar en campo.
-5. **Reforma White-Label (deuda técnica registrada)**:
-   * Desacoplar a futuro logotipos e identidad visual de Flota La Macarena para uso multi-proyecto (ver `README.md`).
+5. ~~**Reforma White-Label (deuda técnica registrada)**~~ ✅ **(Completado en Fase 5.14 — 09/Dic/2026)**:
+   * Refactorizado el agente con tokens semánticos (`brand_*`, `img_brand_logo`, `ic_launcher_brand`, `bg_button_primary`) y `flavorDimensions += "brand"` (`flm` y `generic`):
+     * **`flm`**: mantiene intacta la identidad de Flota La Macarena (`3.6 MB` en release, `18 MB` debug).
+     * **`generic`**: compilación limpia sin logotipos ni cadenas de Flota La Macarena (`3.4 MB` en release con R8, configurable vía `secrets.properties`).
+   * Verificados `25/25` tests unitarios en ambos flavors (`testFlmDebugUnitTest` y `testGenericDebugUnitTest`).
 
 
 

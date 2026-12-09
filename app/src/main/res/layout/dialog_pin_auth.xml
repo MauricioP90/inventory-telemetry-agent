@@ -10,7 +10,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Acceso Administrativo TI"
-        android:textColor="@color/macarena_green_dark"
+        android:textColor="@color/brand_secondary_dark"
         android:textSize="20sp"
         android:textStyle="bold" />
 
@@ -27,8 +27,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
         android:hint="PIN de Seguridad (4 dígitos)"
-        app:boxStrokeColor="@color/macarena_green_primary"
-        app:hintTextColor="@color/macarena_green_primary"
+        app:boxStrokeColor="@color/brand_secondary_primary"
+        app:hintTextColor="@color/brand_secondary_primary"
         app:passwordToggleEnabled="true">
 
         <com.google.android.material.textfield.TextInputEditText

@@ -19,6 +19,7 @@ class ValidateAdminPinUseCase(
     private val telemetryGateway: TelemetryGateway? = null,
     private val defaultServerUrl: String = com.flotalamacarena.telemetry.domain.models.DeviceConfig.DEFAULT_SERVER_URL,
     private val defaultApiKey: String = com.flotalamacarena.telemetry.domain.models.DeviceConfig.DEFAULT_API_KEY,
+    private val defaultFallbackDeviceId: String = "CORP-DEVICE",
     private val salt: String = DEFAULT_SALT,
     private val expectedHash: String = DEFAULT_HASHED_PASSWORD
 ) {
@@ -68,7 +69,7 @@ class ValidateAdminPinUseCase(
                 defaultServerUrl
             }
             val apiKey = if (config.apiKey.isNotBlank()) config.apiKey else defaultApiKey
-            val placa = if (config.placa.isNotBlank()) config.placa else "FLM-DEVICE"
+            val placa = if (config.placa.isNotBlank()) config.placa else defaultFallbackDeviceId
 
             if (apiKey.isBlank()) {
                 // Sin API Key configurada (ej. primer enrolamiento release sin secrets.properties): validar localmente sin consumir rate-limit

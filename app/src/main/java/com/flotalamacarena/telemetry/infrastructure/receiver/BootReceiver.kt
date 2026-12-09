@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.flotalamacarena.telemetry.BuildConfig
+import com.flotalamacarena.telemetry.infrastructure.config.AppBrandDefaults
 import com.flotalamacarena.telemetry.infrastructure.storage.SecureConfigRepository
 import com.flotalamacarena.telemetry.infrastructure.work.TelemetryWorkScheduler
 
@@ -27,13 +28,22 @@ class BootReceiver : BroadcastReceiver() {
         )
 
         if (action in validActions) {
-            val configRepo = SecureConfigRepository(context.applicationContext, BuildConfig.DEFAULT_SERVER_URL)
+            val configRepo = SecureConfigRepository(
+                context = context.applicationContext,
+                defaultServerUrl = AppBrandDefaults.defaultServerUrl,
+                prefsName = BuildConfig.PREFS_NAME,
+                fallbackPrefsName = BuildConfig.FALLBACK_PREFS_NAME
+            )
 
             if (configRepo.isEnrolled()) {
                 val config = configRepo.getConfig()
                 Log.i(TAG, "🚀 Dispositivo enrolado con placa '${config.placa}'. Reactivando demonio de telemetría...")
 
-                val scheduler = TelemetryWorkScheduler(context.applicationContext)
+                val scheduler = TelemetryWorkScheduler(
+                    context = context.applicationContext,
+                    periodicWorkName = BuildConfig.WORK_NAME_PERIODIC,
+                    onetimeWorkName = BuildConfig.WORK_NAME_ONETIME
+                )
                 // 1. Programar el ciclo recurrente periódico
                 scheduler.schedulePeriodicTelemetry(config.syncIntervalMinutes)
                 // 2. Despachar un latido inmediato de notificación de encendido
