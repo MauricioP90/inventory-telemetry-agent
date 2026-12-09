@@ -2,6 +2,7 @@ package com.flotalamacarena.telemetry.infrastructure.network
 
 import android.util.Log
 import com.flotalamacarena.telemetry.domain.models.AdminAuthResult
+import com.flotalamacarena.telemetry.domain.models.EnrollmentTicketResult
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
 import com.flotalamacarena.telemetry.domain.ports.TelemetryGateway
@@ -54,6 +55,15 @@ class HttpTelemetryGateway(
                         message = "Latido recibido correctamente por el servidor ($statusCode).",
                         statusCode = statusCode,
                         rawResponse = responseBody
+                    )
+                } else if (statusCode == 401 || statusCode == 403) {
+                    val authError = "Token de dispositivo inválido, revocado o sin permiso para esta placa (HTTP $statusCode)."
+                    Log.w(TAG, "⛔ $authError $responseBody")
+                    HeartbeatResult.Error(
+                        reason = authError,
+                        statusCode = statusCode,
+                        canRetry = false,
+                        isNetworkError = false
                     )
                 } else {
                     val errorMessage = "El servidor rechazó el latido con código HTTP $statusCode: $responseBody"
@@ -145,21 +155,80 @@ class HttpTelemetryGateway(
         }
     }
 
-    private fun buildEndpoint(baseUrl: String): String {
-        val cleanBase = baseUrl.trim().removeSuffix("/")
-        return if (cleanBase.endsWith(ENDPOINT_PATH)) {
-            cleanBase
-        } else {
-            "$cleanBase$ENDPOINT_PATH"
+    override suspend fun redeemEnrollmentTicket(
+        serverUrl: String,
+        placa: String,
+        enrollmentCode: String,
+        deviceFingerprint: String
+    ): EnrollmentTicketResult = withContext(Dispatchers.IO) {
+        val endpoint = buildPathEndpoint(serverUrl, ENDPOINT_ENROLL)
+
+        val jsonBody = JSONObject().apply {
+            put("placa", placa)
+            put("enrollmentCode", enrollmentCode)
+            put("deviceFingerprint", deviceFingerprint)
+        }.toString()
+
+        val mediaType = "application/json; charset=utf-8".toMediaType()
+        val request = Request.Builder()
+            .url(endpoint)
+            .addHeader("Accept", "application/json")
+            .post(jsonBody.toRequestBody(mediaType))
+            .build()
+
+        try {
+            client.newCall(request).execute().use { response ->
+                val statusCode = response.code
+                val responseBody = response.body?.string() ?: ""
+
+                when {
+                    statusCode in 200..299 -> {
+                        parseEnrollmentSuccessResponse(responseBody, placa)
+                            ?: EnrollmentTicketResult.Rejected(
+                                statusCode,
+                                "El servidor no devolvió un deviceToken válido."
+                            )
+                    }
+                    statusCode == 429 -> {
+                        val rateLimited = parseRateLimitResponse(
+                            responseBody,
+                            response.header("Retry-After")
+                        )
+                        EnrollmentTicketResult.RateLimited(
+                            retryAfterSeconds = rateLimited.retryAfterSeconds,
+                            message = rateLimited.message
+                        )
+                    }
+                    statusCode in 400..499 -> {
+                        val serverMsg = extractJsonMessage(responseBody)
+                            ?: "Ticket inválido, expirado o ya utilizado (HTTP $statusCode)."
+                        Log.w(TAG, "⛔ Ticket de enrolamiento rechazado ($statusCode): $serverMsg")
+                        EnrollmentTicketResult.Rejected(statusCode, serverMsg)
+                    }
+                    else -> {
+                        EnrollmentTicketResult.NetworkUnavailable("Error temporal del servidor ($statusCode).")
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "📡 Servidor inalcanzable al canjear ticket (${e.javaClass.simpleName}): ${e.message}")
+            EnrollmentTicketResult.NetworkUnavailable(e.message ?: "Servidor inalcanzable")
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ Error inesperado al canjear ticket: ${e.message}", e)
+            EnrollmentTicketResult.NetworkUnavailable(e.message ?: "Error desconocido")
         }
     }
 
-    private fun buildAdminAuthEndpoint(baseUrl: String): String {
+    private fun buildEndpoint(baseUrl: String): String = buildPathEndpoint(baseUrl, ENDPOINT_PATH)
+
+    private fun buildAdminAuthEndpoint(baseUrl: String): String = buildPathEndpoint(baseUrl, ENDPOINT_ADMIN_AUTH)
+
+    private fun buildPathEndpoint(baseUrl: String, pathSuffix: String): String {
         val cleanBase = baseUrl.trim().removeSuffix("/")
-        return if (cleanBase.endsWith(ENDPOINT_ADMIN_AUTH)) {
+        return if (cleanBase.endsWith(pathSuffix)) {
             cleanBase
         } else {
-            "$cleanBase$ENDPOINT_ADMIN_AUTH"
+            "$cleanBase$pathSuffix"
         }
     }
 
@@ -167,11 +236,16 @@ class HttpTelemetryGateway(
         private const val TAG = "HttpTelemetryGateway"
         private const val ENDPOINT_PATH = "/api/telemetry/heartbeat"
         private const val ENDPOINT_ADMIN_AUTH = "/api/telemetry/admin-auth"
+        private const val ENDPOINT_ENROLL = "/api/telemetry/devices/enroll"
         private const val HEADER_API_KEY = "X-Device-Api-Key"
         private const val DEFAULT_RATE_LIMIT_SECONDS = 900L
 
         private val RETRY_AFTER_JSON_REGEX = Regex(""""retryAfterSeconds"\s*:\s*(\d+)""")
         private val MESSAGE_JSON_REGEX = Regex(""""message"\s*:\s*"([^"]+)"""")
+        private val DEVICE_TOKEN_JSON_REGEX = Regex(""""deviceToken"\s*:\s*"([^"]+)"""")
+        private val TOKEN_PREFIX_JSON_REGEX = Regex(""""tokenPrefix"\s*:\s*"([^"]+)"""")
+        private val PLACA_JSON_REGEX = Regex(""""placa"\s*:\s*"([^"]+)"""")
+        private val ISSUED_AT_JSON_REGEX = Regex(""""issuedAt"\s*:\s*"([^"]+)"""")
 
         internal fun buildHeartbeatFieldMap(heartbeat: TelemetryHeartbeat): Map<String, Any> {
             return buildMap {
@@ -220,6 +294,49 @@ class HttpTelemetryGateway(
             return AdminAuthResult.RateLimited(
                 retryAfterSeconds = resolvedSeconds,
                 message = serverMessage
+            )
+        }
+
+        internal fun extractJsonMessage(responseBody: String): String? {
+            if (responseBody.isBlank()) return null
+            return try {
+                JSONObject(responseBody).optString("message").takeIf { it.isNotBlank() }
+            } catch (_: Throwable) {
+                MESSAGE_JSON_REGEX.find(responseBody)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            }
+        }
+
+        internal fun parseEnrollmentSuccessResponse(
+            responseBody: String,
+            fallbackPlaca: String
+        ): EnrollmentTicketResult.Enrolled? {
+            if (responseBody.isBlank()) return null
+            var deviceToken: String? = null
+            var tokenPrefix: String? = null
+            var placa: String? = null
+            var issuedAt: String? = null
+
+            try {
+                val json = JSONObject(responseBody)
+                deviceToken = json.optString("deviceToken").takeIf { it.isNotBlank() }
+                tokenPrefix = json.optString("tokenPrefix").takeIf { it.isNotBlank() }
+                placa = json.optString("placa").takeIf { it.isNotBlank() }
+                issuedAt = json.optString("issuedAt").takeIf { it.isNotBlank() }
+            } catch (_: Throwable) {
+                deviceToken = DEVICE_TOKEN_JSON_REGEX.find(responseBody)?.groupValues?.getOrNull(1)
+                tokenPrefix = TOKEN_PREFIX_JSON_REGEX.find(responseBody)?.groupValues?.getOrNull(1)
+                placa = PLACA_JSON_REGEX.find(responseBody)?.groupValues?.getOrNull(1)
+                issuedAt = ISSUED_AT_JSON_REGEX.find(responseBody)?.groupValues?.getOrNull(1)
+            }
+
+            val cleanToken = deviceToken?.trim()?.takeIf { it.isNotBlank() } ?: return null
+            val resolvedPrefix = tokenPrefix?.trim()?.takeIf { it.isNotBlank() }
+                ?: cleanToken.take(14)
+            return EnrollmentTicketResult.Enrolled(
+                placa = placa?.trim()?.uppercase() ?: fallbackPlaca.trim().uppercase(),
+                deviceToken = cleanToken,
+                tokenPrefix = resolvedPrefix,
+                issuedAt = issuedAt
             )
         }
 

@@ -50,25 +50,35 @@ class SecureConfigRepository(
         val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
         val interval = prefs.getInt(KEY_INTERVAL, DeviceConfig.DEFAULT_INTERVAL_MINUTES)
         val isEnrolled = prefs.getBoolean(KEY_IS_ENROLLED, false)
+        val tokenPrefix = prefs.getString(KEY_TOKEN_PREFIX, null)
 
         return DeviceConfig(
             placa = placa,
             serverUrl = serverUrl,
             apiKey = apiKey,
             syncIntervalMinutes = interval,
-            isEnrolled = isEnrolled && placa.isNotBlank() && apiKey.isNotBlank()
+            isEnrolled = isEnrolled && placa.isNotBlank() && apiKey.isNotBlank(),
+            tokenPrefix = tokenPrefix
         )
     }
 
     override fun saveConfig(config: DeviceConfig): Boolean {
         return try {
-            prefs.edit()
+            val editor = prefs.edit()
                 .putString(KEY_PLACA, config.placa)
                 .putString(KEY_SERVER_URL, config.serverUrl)
                 .putString(KEY_API_KEY, config.apiKey)
                 .putInt(KEY_INTERVAL, config.syncIntervalMinutes)
                 .putBoolean(KEY_IS_ENROLLED, config.isEnrolled)
-                .apply()
+            val resolvedPrefix = config.tokenPrefix ?: config.apiKey
+                .takeIf { it.startsWith(DeviceConfig.DEVICE_TOKEN_PREFIX) }
+                ?.take(14)
+            if (resolvedPrefix != null) {
+                editor.putString(KEY_TOKEN_PREFIX, resolvedPrefix)
+            } else {
+                editor.remove(KEY_TOKEN_PREFIX)
+            }
+            editor.apply()
             true
         } catch (e: Exception) {
             Log.e(TAG, "Error al guardar configuración cifrada: ${e.message}", e)
@@ -124,6 +134,7 @@ class SecureConfigRepository(
         private const val KEY_API_KEY = "pref_api_key"
         private const val KEY_INTERVAL = "pref_sync_interval"
         private const val KEY_IS_ENROLLED = "pref_is_enrolled"
+        private const val KEY_TOKEN_PREFIX = "pref_token_prefix"
         private const val KEY_LAST_LAT = "pref_last_latitude"
         private const val KEY_LAST_LNG = "pref_last_longitude"
         private const val KEY_LAST_TIME = "pref_last_timestamp"

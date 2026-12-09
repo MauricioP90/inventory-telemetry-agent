@@ -52,6 +52,15 @@
                     android:textColor="@color/status_ok" />
 
                 <TextView
+                    android:id="@+id/tvDiagAuthMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Credencial: Sin configurar"
+                    android:textSize="11sp"
+                    android:textColor="#475569" />
+
+                <TextView
                     android:id="@+id/tvDiagCoords"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -78,6 +87,70 @@
                     android:textSize="11sp"
                     app:cornerRadius="19dp"
                     android:backgroundTint="@color/brand_primary" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Enrolamiento Seguro por Ticket / QR (Token Individual) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="1dp"
+            app:cardBackgroundColor="#F8FAFC"
+            app:strokeWidth="1dp"
+            app:strokeColor="#CBD5E1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Enrolamiento por Ticket Único (Recomendado)"
+                    android:textColor="#0F172A"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Genere el ticket temporal en el portal web y péguelo aquí para obtener un token exclusivo de este equipo."
+                    android:textColor="#64748B"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="Código ENR-... o JSON del QR"
+                    app:boxStrokeColor="@color/brand_primary"
+                    app:hintTextColor="@color/brand_primary">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/etEnrollmentCode"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="text"
+                        android:maxLines="2"
+                        android:textSize="12sp" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRedeemTicket"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Canjear Ticket y Enrolar"
+                    android:textSize="11sp"
+                    android:textColor="@color/brand_primary"
+                    app:strokeColor="@color/brand_primary"
+                    app:cornerRadius="19dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

@@ -77,4 +77,15 @@ class HttpTelemetryGatewayTest {
         assertEquals(false, fields["bateriaCargando"])
         assertEquals("WIFI", fields["redTipo"])
     }
+
+    @Test
+    fun `parseEnrollmentSuccessResponse debe extraer deviceToken y tokenPrefix`() {
+        val body = """{"placa":"1528-003000","deviceToken":"dtv1.abcd1234.secret999","tokenPrefix":"dtv1.abcd1234","issuedAt":"2026-12-09T17:00:00Z"}"""
+        val enrolled = HttpTelemetryGateway.parseEnrollmentSuccessResponse(body, "FALLBACK")
+
+        assertNotNull(enrolled)
+        assertEquals("1528-003000", enrolled?.placa)
+        assertEquals("dtv1.abcd1234.secret999", enrolled?.deviceToken)
+        assertEquals("dtv1.abcd1234", enrolled?.tokenPrefix)
+    }
 }

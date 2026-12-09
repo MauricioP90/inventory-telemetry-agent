@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.flotalamacarena.telemetry.BuildConfig
 import com.flotalamacarena.telemetry.R
+import com.flotalamacarena.telemetry.application.usecases.EnrollWithTicketUseCase
 import com.flotalamacarena.telemetry.application.usecases.GetDeviceConfigUseCase
 import com.flotalamacarena.telemetry.application.usecases.SaveDeviceConfigUseCase
 import com.flotalamacarena.telemetry.application.usecases.SendHeartbeatUseCase
@@ -77,6 +78,7 @@ class MainActivity : AppCompatActivity() {
 
     private val getConfigUseCase by lazy { GetDeviceConfigUseCase(configRepo) }
     private val saveConfigUseCase by lazy { SaveDeviceConfigUseCase(configRepo) }
+    private val enrollWithTicketUseCase by lazy { EnrollWithTicketUseCase(configRepo, telemetryGateway) }
     private val validatePinUseCase by lazy {
         ValidateAdminPinUseCase(
             configRepository = configRepo,
@@ -248,12 +250,19 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.etInterval.setText(currentConfig.syncIntervalMinutes.toString())
 
         fun updateDiagnosticCard() {
+            val latest = getConfigUseCase.execute()
             if (configRepo.isEnrolled()) {
                 dialogBinding.tvDiagStatus.text = "ESTADO: ENROLADO (Activo)"
                 dialogBinding.tvDiagStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
             } else {
                 dialogBinding.tvDiagStatus.text = "ESTADO: NO ENROLADO"
                 dialogBinding.tvDiagStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warning))
+            }
+
+            dialogBinding.tvDiagAuthMode.text = when {
+                latest.usesIndividualToken -> "Credencial: Token Individual (${latest.tokenPrefix ?: "dtv1..."})"
+                latest.apiKey.isNotBlank() -> "Credencial: API Key Manual"
+                else -> "Credencial: Sin configurar"
             }
 
             val coords = configRepo.getLastKnownCoordinates()
@@ -298,6 +307,70 @@ class MainActivity : AppCompatActivity() {
             .setNeutralButton("Desenrolar", null)
             .setNegativeButton("Cerrar", null)
             .create()
+
+        // Botón Canjear Ticket de 1 solo uso por Token Individual (ADR-010)
+        dialogBinding.btnRedeemTicket.setOnClickListener {
+            val rawTicket = dialogBinding.etEnrollmentCode.text.toString().trim()
+            val placaInput = dialogBinding.etPlaca.text.toString().trim()
+            val serverUrlInput = dialogBinding.etServerUrl.text.toString().trim()
+            val interval = dialogBinding.etInterval.text.toString().toIntOrNull()
+                ?: DeviceConfig.DEFAULT_INTERVAL_MINUTES
+            val fingerprint = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})".trim()
+
+            dialogBinding.btnRedeemTicket.isEnabled = false
+            dialogBinding.tvDiagLastHeartbeat.text = "Canjeando ticket de enrolamiento..."
+
+            lifecycleScope.launch(Dispatchers.IO) {
+                val result = enrollWithTicketUseCase.execute(
+                    rawTicketOrQr = rawTicket,
+                    placaInput = placaInput,
+                    serverUrlInput = serverUrlInput,
+                    intervalMinutes = interval,
+                    deviceFingerprint = fingerprint,
+                    requireHttps = BuildConfig.REQUIRE_HTTPS
+                )
+                withContext(Dispatchers.Main) {
+                    dialogBinding.btnRedeemTicket.isEnabled = true
+                    when (result) {
+                        is EnrollWithTicketUseCase.Result.Success -> {
+                            dialogBinding.etPlaca.setText(result.config.placa)
+                            dialogBinding.etServerUrl.setText(result.config.serverUrl)
+                            dialogBinding.etApiKey.setText(result.config.apiKey)
+                            dialogBinding.etEnrollmentCode.setText("")
+                            workScheduler.schedulePeriodicTelemetry(result.config.syncIntervalMinutes)
+                            updateDiagnosticCard()
+                            showSnackbar("✅ Token individual emitido y equipo enrolado.")
+                            dialog.dismiss()
+                            checkAllPermissions()
+                        }
+                        is EnrollWithTicketUseCase.Result.ValidationError -> {
+                            when (result.field) {
+                                "enrollmentCode" -> dialogBinding.etEnrollmentCode.error = result.message
+                                "placa" -> dialogBinding.etPlaca.error = result.message
+                                "serverUrl" -> dialogBinding.etServerUrl.error = result.message
+                            }
+                            dialogBinding.tvDiagLastHeartbeat.text = result.message
+                        }
+                        is EnrollWithTicketUseCase.Result.ServerRejected -> {
+                            dialogBinding.tvDiagLastHeartbeat.text = "Rechazado: ${result.message}"
+                            showSnackbar("⛔ ${result.message}", isError = true)
+                        }
+                        is EnrollWithTicketUseCase.Result.RateLimited -> {
+                            val msg = "Bloqueo temporal del servidor. Espere ${result.retryAfterSeconds}s."
+                            dialogBinding.tvDiagLastHeartbeat.text = msg
+                            showSnackbar("🛑 $msg", isError = true)
+                        }
+                        is EnrollWithTicketUseCase.Result.NetworkError -> {
+                            dialogBinding.tvDiagLastHeartbeat.text = "Sin conexión: ${result.reason}"
+                            showSnackbar("⚠️ ${result.reason}", isError = true)
+                        }
+                        is EnrollWithTicketUseCase.Result.StorageError -> {
+                            showSnackbar(result.message, isError = true)
+                        }
+                    }
+                }
+            }
+        }
 
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

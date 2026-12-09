@@ -1,6 +1,7 @@
 package com.flotalamacarena.telemetry.domain.ports
 
 import com.flotalamacarena.telemetry.domain.models.AdminAuthResult
+import com.flotalamacarena.telemetry.domain.models.EnrollmentTicketResult
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
 
@@ -20,4 +21,13 @@ interface TelemetryGateway {
         placa: String,
         password: String
     ): AdminAuthResult
+
+    suspend fun redeemEnrollmentTicket(
+        serverUrl: String,
+        placa: String,
+        enrollmentCode: String,
+        deviceFingerprint: String
+    ): EnrollmentTicketResult {
+        return EnrollmentTicketResult.NetworkUnavailable("Canje de tickets no implementado en esta pasarela.")
+    }
 }
