@@ -4,8 +4,10 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.flotalamacarena.telemetry.BuildConfig
 import com.flotalamacarena.telemetry.application.usecases.SendHeartbeatUseCase
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
+import com.flotalamacarena.telemetry.infrastructure.device.AndroidDeviceHealthProvider
 import com.flotalamacarena.telemetry.infrastructure.location.HybridLocationProvider
 import com.flotalamacarena.telemetry.infrastructure.network.DeviceIpResolver
 import com.flotalamacarena.telemetry.infrastructure.network.HttpTelemetryGateway
@@ -24,16 +26,18 @@ class TelemetryWorker(
     override suspend fun doWork(): Result {
         Log.i(TAG, "📡 Ejecutando ciclo de telemetría en segundo plano (Intento #${runAttemptCount + 1})...")
 
-        val configRepo = SecureConfigRepository(applicationContext)
+        val configRepo = SecureConfigRepository(applicationContext, BuildConfig.DEFAULT_SERVER_URL)
         val locationProvider = HybridLocationProvider(applicationContext)
         val gateway = HttpTelemetryGateway()
         val ipResolver = DeviceIpResolver()
+        val deviceHealthProvider = AndroidDeviceHealthProvider(applicationContext)
 
         val sendHeartbeatUseCase = SendHeartbeatUseCase(
             configRepository = configRepo,
             locationProvider = locationProvider,
             telemetryGateway = gateway,
-            ipResolver = ipResolver
+            ipResolver = ipResolver,
+            deviceHealthProvider = deviceHealthProvider
         )
 
         return try {

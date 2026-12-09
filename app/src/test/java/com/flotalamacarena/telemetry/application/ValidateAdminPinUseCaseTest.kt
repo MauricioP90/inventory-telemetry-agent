@@ -127,6 +127,61 @@ class ValidateAdminPinUseCaseTest {
         assertTrue(r5 is ValidateAdminPinUseCase.AuthResult.Success)
     }
 
+    @Test
+    fun `cuando el backend responde HTTP 429 debe bloquear sin hacer fallback a clave local`() = runBlocking {
+        fakeRepo.setConfigData(
+            DeviceConfig(
+                placa = "POS-001",
+                serverUrl = "http://localhost:3000",
+                apiKey = "key123",
+                isEnrolled = true
+            )
+        )
+        fakeGateway.authResponseToReturn = AdminAuthResult.RateLimited(
+            retryAfterSeconds = 840L,
+            message = "Demasiados intentos de autenticación técnica administrativa. Por favor espere 15 minutos."
+        )
+
+        val baseTime = 2_000_000L
+        // Aunque se ingrese la clave maestra de emergencia local, si el backend respondió 429 NO debe hacer fallback
+        val r1 = useCase.execute("FLM#Admin2026", baseTime)
+        assertTrue(r1 is ValidateAdminPinUseCase.AuthResult.LockedOut)
+        val locked = r1 as ValidateAdminPinUseCase.AuthResult.LockedOut
+        assertTrue(locked.isRemoteRateLimit)
+        assertEquals(840L, locked.remainingSeconds)
+
+        // Un segundo intento durante el bloqueo remoto debe seguir reportando bloqueo remoto sin llamar de nuevo al servidor
+        fakeGateway.callsCount = 0
+        val r2 = useCase.execute("FLM#Admin2026", baseTime + 10_000L)
+        assertTrue(r2 is ValidateAdminPinUseCase.AuthResult.LockedOut)
+        val locked2 = r2 as ValidateAdminPinUseCase.AuthResult.LockedOut
+        assertTrue(locked2.isRemoteRateLimit)
+        assertEquals(830L, locked2.remainingSeconds)
+        assertEquals(0, fakeGateway.callsCount)
+    }
+
+    @Test
+    fun `cuando defaultApiKey esta vacia y no esta enrolado debe validar localmente sin consumir rate limit remoto`() = runBlocking {
+        fakeRepo.setConfigData(
+            DeviceConfig(
+                placa = "",
+                serverUrl = "https://inventario.flotalamacarena.com",
+                apiKey = "",
+                isEnrolled = false
+            )
+        )
+        val releaseLikeUseCase = ValidateAdminPinUseCase(
+            configRepository = fakeRepo,
+            telemetryGateway = fakeGateway,
+            defaultServerUrl = "https://inventario.flotalamacarena.com",
+            defaultApiKey = ""
+        )
+
+        val result = releaseLikeUseCase.execute("FLM#Admin2026")
+        assertTrue(result is ValidateAdminPinUseCase.AuthResult.Success)
+        assertEquals(0, fakeGateway.callsCount)
+    }
+
     class FakeConfigRepository : ConfigRepository {
         private var storedConfig = DeviceConfig()
 
@@ -145,6 +200,7 @@ class ValidateAdminPinUseCaseTest {
     class FakeTelemetryGateway : TelemetryGateway {
         var authResponseToReturn: AdminAuthResult? = null
         var lastPasswordChecked: String? = null
+        var callsCount: Int = 0
 
         override suspend fun sendHeartbeat(
             heartbeat: TelemetryHeartbeat,
@@ -158,6 +214,7 @@ class ValidateAdminPinUseCaseTest {
             placa: String,
             password: String
         ): AdminAuthResult {
+            callsCount++
             lastPasswordChecked = password
             return authResponseToReturn ?: if (password == "NuevaClaveRemota2027") {
                 AdminAuthResult.Authorized

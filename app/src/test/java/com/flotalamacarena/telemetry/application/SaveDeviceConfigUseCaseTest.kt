@@ -62,6 +62,27 @@ class SaveDeviceConfigUseCaseTest {
         assertEquals("serverUrl", error.field)
     }
 
+    @Test
+    fun `en modo release con requireHttps debe rechazar http plano y aceptar https`() {
+        val httpResult = useCase.execute(
+            placa = "POS-01",
+            serverUrl = "http://inventario.flotalamacarena.com",
+            apiKey = "prod-key",
+            requireHttps = true
+        )
+        assertTrue(httpResult is SaveDeviceConfigUseCase.Result.ValidationError)
+        assertEquals("serverUrl", (httpResult as SaveDeviceConfigUseCase.Result.ValidationError).field)
+
+        val httpsResult = useCase.execute(
+            placa = "POS-01",
+            serverUrl = "https://inventario.flotalamacarena.com/",
+            apiKey = "prod-key",
+            requireHttps = true
+        )
+        assertTrue(httpsResult is SaveDeviceConfigUseCase.Result.Success)
+        assertEquals("https://inventario.flotalamacarena.com", fakeRepository.getConfig().serverUrl)
+    }
+
     // Fake in-memory repository for unit testing
     class FakeConfigRepository : ConfigRepository {
         private var config = DeviceConfig()

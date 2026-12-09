@@ -1,7 +1,9 @@
 package com.flotalamacarena.telemetry.infrastructure
 
+import com.flotalamacarena.telemetry.domain.models.AdminAuthResult
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
 import com.flotalamacarena.telemetry.infrastructure.network.DeviceIpResolver
+import com.flotalamacarena.telemetry.infrastructure.network.HttpTelemetryGateway
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -30,5 +32,49 @@ class HttpTelemetryGatewayTest {
         assertEquals(4.653421, heartbeat.latitud, 0.000001)
         assertEquals(-74.083712, heartbeat.longitud, 0.000001)
         assertEquals("192.168.1.50", heartbeat.ipAddress)
+    }
+
+    @Test
+    fun `parseRateLimitResponse debe extraer Retry-After y mensaje del servidor`() {
+        val body = """{"statusCode":429,"error":"Too Many Requests","message":"Espere 15 minutos.","retryAfterSeconds":720}"""
+        val result: AdminAuthResult.RateLimited = HttpTelemetryGateway.parseRateLimitResponse(body, "720")
+
+        assertEquals(720L, result.retryAfterSeconds)
+        assertEquals("Espere 15 minutos.", result.message)
+    }
+
+    @Test
+    fun `parseRateLimitResponse debe usar retryAfterSeconds del cuerpo o valor por defecto si falta header`() {
+        val body = """{"statusCode":429,"retryAfterSeconds":615}"""
+        val fromBody = HttpTelemetryGateway.parseRateLimitResponse(body, null)
+        assertEquals(615L, fromBody.retryAfterSeconds)
+
+        val fallback = HttpTelemetryGateway.parseRateLimitResponse("", null)
+        assertEquals(900L, fallback.retryAfterSeconds)
+    }
+
+    @Test
+    fun `buildHeartbeatFieldMap debe incluir diagnostico opcional cuando esta presente`() {
+        val heartbeat = TelemetryHeartbeat(
+            placa = "POS-CS30-02",
+            latitud = 4.1420,
+            longitud = -73.6266,
+            ipAddress = "10.0.0.12",
+            isMock = false,
+            precisionMetros = 18.5f,
+            gpsProveedor = "fused",
+            bateriaNivel = 76,
+            bateriaCargando = false,
+            redTipo = "WIFI"
+        )
+
+        val fields = HttpTelemetryGateway.buildHeartbeatFieldMap(heartbeat)
+        assertEquals("POS-CS30-02", fields["placa"])
+        assertEquals(false, fields["isMock"])
+        assertEquals(18.5f, fields["precisionMetros"])
+        assertEquals("fused", fields["gpsProveedor"])
+        assertEquals(76, fields["bateriaNivel"])
+        assertEquals(false, fields["bateriaCargando"])
+        assertEquals("WIFI", fields["redTipo"])
     }
 }

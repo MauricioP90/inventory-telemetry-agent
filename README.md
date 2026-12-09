@@ -61,7 +61,7 @@ inventory-telemetry-agent/
 Este repositorio opera de forma independiente para mantener aislado el entorno Android/Gradle del monorepo web/backend, pero mantiene sincronización con:
 * **Backend:** `POST /api/telemetry/heartbeat` autenticado con cabecera `X-Device-Api-Key`.
 * **Alertas Wasapi (WhatsApp) / Correo:** Plantillas de advertencia inmediata ante desviaciones fuera de geocerca o eventos de sabotaje.
-* **Documentación Espejo:** [`AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md).
+* **Documentación Espejo:** [`AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md).
 
 ---
 

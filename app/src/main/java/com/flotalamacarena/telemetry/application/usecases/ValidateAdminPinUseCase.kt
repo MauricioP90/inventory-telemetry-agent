@@ -17,6 +17,8 @@ import java.security.MessageDigest
 class ValidateAdminPinUseCase(
     private val configRepository: ConfigRepository? = null,
     private val telemetryGateway: TelemetryGateway? = null,
+    private val defaultServerUrl: String = com.flotalamacarena.telemetry.domain.models.DeviceConfig.DEFAULT_SERVER_URL,
+    private val defaultApiKey: String = com.flotalamacarena.telemetry.domain.models.DeviceConfig.DEFAULT_API_KEY,
     private val salt: String = DEFAULT_SALT,
     private val expectedHash: String = DEFAULT_HASHED_PASSWORD
 ) {
@@ -24,20 +26,33 @@ class ValidateAdminPinUseCase(
     sealed class AuthResult {
         object Success : AuthResult()
         object InvalidCredentials : AuthResult()
-        data class LockedOut(val remainingSeconds: Long) : AuthResult()
+        data class LockedOut(
+            val remainingSeconds: Long,
+            val isRemoteRateLimit: Boolean = false,
+            val serverMessage: String? = null
+        ) : AuthResult()
     }
 
     private var failedAttempts = 0
     private var lockoutUntilTimestamp = 0L
+    private var isRemoteLockout = false
+    private var lastServerMessage: String? = null
 
     suspend fun execute(
         enteredSecret: String,
         currentTimeMillis: Long = System.currentTimeMillis()
     ): AuthResult {
-        // Verificar si se encuentra bloqueado por exceder intentos
+        // Verificar si se encuentra bloqueado por exceder intentos (local o remoto 429)
         if (currentTimeMillis < lockoutUntilTimestamp) {
-            val remainingSec = (lockoutUntilTimestamp - currentTimeMillis) / 1000L
-            return AuthResult.LockedOut(remainingSec)
+            val remainingSec = ((lockoutUntilTimestamp - currentTimeMillis + 999L) / 1000L).coerceAtLeast(1L)
+            return AuthResult.LockedOut(
+                remainingSeconds = remainingSec,
+                isRemoteRateLimit = isRemoteLockout,
+                serverMessage = lastServerMessage
+            )
+        } else if (lockoutUntilTimestamp > 0L) {
+            // El bloqueo expiró: limpiar estado previo
+            resetLockout()
         }
 
         if (enteredSecret.isBlank()) {
@@ -50,10 +65,15 @@ class ValidateAdminPinUseCase(
             val serverUrl = if (config.serverUrl.isNotBlank() && config.serverUrl != "http://10.0.2.2:3000") {
                 config.serverUrl
             } else {
-                com.flotalamacarena.telemetry.domain.models.DeviceConfig.DEFAULT_SERVER_URL
+                defaultServerUrl
             }
-            val apiKey = if (config.apiKey.isNotBlank()) config.apiKey else com.flotalamacarena.telemetry.domain.models.DeviceConfig.DEFAULT_API_KEY
+            val apiKey = if (config.apiKey.isNotBlank()) config.apiKey else defaultApiKey
             val placa = if (config.placa.isNotBlank()) config.placa else "FLM-DEVICE"
+
+            if (apiKey.isBlank()) {
+                // Sin API Key configurada (ej. primer enrolamiento release sin secrets.properties): validar localmente sin consumir rate-limit
+                return validateLocalHash(enteredSecret, currentTimeMillis)
+            }
 
             when (val remoteResult = telemetryGateway.verifyAdminPassword(
                 serverUrl = serverUrl,
@@ -62,18 +82,28 @@ class ValidateAdminPinUseCase(
                 password = enteredSecret.trim()
             )) {
                 is AdminAuthResult.Authorized -> {
-                    failedAttempts = 0
-                    lockoutUntilTimestamp = 0L
+                    resetLockout()
                     return AuthResult.Success
                 }
                 is AdminAuthResult.Unauthorized -> {
                     // Si el servidor rechaza, se verifica si coincide con la clave maestra local de emergencia
                     if (validateLocalHashDirect(enteredSecret)) {
-                        failedAttempts = 0
-                        lockoutUntilTimestamp = 0L
+                        resetLockout()
                         return AuthResult.Success
                     }
                     return registerFailedAttempt(currentTimeMillis)
+                }
+                is AdminAuthResult.RateLimited -> {
+                    // HTTP 429: No hacer fallback silencioso al hash local cuando hubo conectividad.
+                    val retrySeconds = remoteResult.retryAfterSeconds.coerceAtLeast(1L)
+                    isRemoteLockout = true
+                    lastServerMessage = remoteResult.message
+                    lockoutUntilTimestamp = currentTimeMillis + (retrySeconds * 1000L)
+                    return AuthResult.LockedOut(
+                        remainingSeconds = retrySeconds,
+                        isRemoteRateLimit = true,
+                        serverMessage = remoteResult.message
+                    )
                 }
                 is AdminAuthResult.NetworkUnavailable -> {
                     // Fallback local: si el servidor está caído o sin red, recurre a la clave local
@@ -95,8 +125,7 @@ class ValidateAdminPinUseCase(
 
     private fun validateLocalHash(enteredSecret: String, currentTimeMillis: Long): AuthResult {
         return if (validateLocalHashDirect(enteredSecret)) {
-            failedAttempts = 0
-            lockoutUntilTimestamp = 0L
+            resetLockout()
             AuthResult.Success
         } else {
             registerFailedAttempt(currentTimeMillis)
@@ -106,9 +135,11 @@ class ValidateAdminPinUseCase(
     private fun registerFailedAttempt(currentTimeMillis: Long): AuthResult {
         failedAttempts++
         if (failedAttempts >= MAX_ATTEMPTS) {
+            isRemoteLockout = false
+            lastServerMessage = null
             lockoutUntilTimestamp = currentTimeMillis + (LOCKOUT_DURATION_MINUTES * 60 * 1000L)
             val remainingSec = LOCKOUT_DURATION_MINUTES * 60L
-            return AuthResult.LockedOut(remainingSec)
+            return AuthResult.LockedOut(remainingSeconds = remainingSec, isRemoteRateLimit = false)
         }
         return AuthResult.InvalidCredentials
     }
@@ -116,6 +147,8 @@ class ValidateAdminPinUseCase(
     fun resetLockout() {
         failedAttempts = 0
         lockoutUntilTimestamp = 0L
+        isRemoteLockout = false
+        lastServerMessage = null
     }
 
     companion object {

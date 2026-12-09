@@ -9,8 +9,8 @@ Este documento define el **plan detallado de construcción**, la **pila tecnoló
 
 Este proyecto opera de manera desacoplada en su propio directorio para no contaminar el monorepo web/backend con binarios ni SDKs móviles, pero mantiene un **vínculo bidireccional obligatorio** con el repositorio central:
 
-* **Archivo Puente en `cross_Inventory`**: [`/home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md)
-* **Bitácora General en `cross_Inventory`**: [`/home/tecnologia17/desarrollo/cross_Inventory/BITACORA.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/BITACORA.md)
+* **Archivo Puente en `cross_Inventory`**: [`/home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md)
+* **Bitácora General en `cross_Inventory`**: [`/home/tecnologia17/desarrollo/cross_Inventory/docs/BITACORA.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/docs/BITACORA.md)
 * **Bitácora Local de este Proyecto**: [`/home/tecnologia17/desarrollo/inventory-telemetry-agent/BITACORA.md`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/BITACORA.md)
 * **Perfiles y Roles del Equipo**: [`/home/tecnologia17/desarrollo/inventory-telemetry-agent/AGENTS.md`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/AGENTS.md)
 
@@ -18,7 +18,7 @@ Este proyecto opera de manera desacoplada en su propio directorio para no contam
 > [!IMPORTANT]
 > Cada vez que se complete una fase, se modifique el payload JSON del latido, cambie la versión del `.apk` o se realice una prueba en dispositivo físico, se **debe actualizar simultáneamente**:
 > 1. La tabla de estado en [`BITACORA.md`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/BITACORA.md) (este proyecto).
-> 2. La sección **"5. Bitácora de Evolución del Agente Móvil"** en [`/home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md).
+> 2. La sección **"5. Bitácora de Evolución del Agente Móvil"** en [`/home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md).
 
 ---
 

@@ -1,6 +1,31 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+val secretsProps = Properties().apply {
+    val file = rootProject.file("secrets.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val releaseKeyProps = Properties().apply {
+    val file = rootProject.file("release-key.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun buildConfigString(value: String): String {
+    val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "\"$escaped\""
+}
+
+val hasReleaseSigning = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all {
+    !releaseKeyProps.getProperty(it).isNullOrBlank()
 }
 
 android {
@@ -17,6 +42,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeyProps.getProperty("storeFile"))
+                storePassword = releaseKeyProps.getProperty("storePassword")
+                keyAlias = releaseKeyProps.getProperty("keyAlias")
+                keyPassword = releaseKeyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -25,10 +61,30 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+            val prodUrl = secretsProps.getProperty("PRODUCTION_SERVER_URL")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "https://inventario.flotalamacarena.com"
+            val prodApiKey = secretsProps.getProperty("DEVICE_TELEMETRY_API_KEY")
+                ?.trim()
+                ?: ""
+            buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString(prodUrl))
+            buildConfigField("String", "DEFAULT_API_KEY", buildConfigString(prodApiKey))
+            buildConfigField("boolean", "REQUIRE_HTTPS", "true")
         }
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            val debugApiKey = secretsProps.getProperty("DEVICE_TELEMETRY_API_KEY_DEBUG")
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "flm-telemetry-secret-key-2026"
+            buildConfigField("String", "DEFAULT_SERVER_URL", buildConfigString("http://localhost:3000"))
+            buildConfigField("String", "DEFAULT_API_KEY", buildConfigString(debugApiKey))
+            buildConfigField("boolean", "REQUIRE_HTTPS", "false")
         }
     }
 
@@ -43,6 +99,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

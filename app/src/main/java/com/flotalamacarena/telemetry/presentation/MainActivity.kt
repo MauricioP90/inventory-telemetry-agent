@@ -18,6 +18,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.flotalamacarena.telemetry.BuildConfig
 import com.flotalamacarena.telemetry.R
 import com.flotalamacarena.telemetry.application.usecases.GetDeviceConfigUseCase
 import com.flotalamacarena.telemetry.application.usecases.SaveDeviceConfigUseCase
@@ -28,6 +29,7 @@ import com.flotalamacarena.telemetry.databinding.DialogAdminConfigBinding
 import com.flotalamacarena.telemetry.databinding.DialogForgotPasswordBinding
 import com.flotalamacarena.telemetry.domain.models.DeviceConfig
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
+import com.flotalamacarena.telemetry.infrastructure.device.AndroidDeviceHealthProvider
 import com.flotalamacarena.telemetry.infrastructure.location.HybridLocationProvider
 import com.flotalamacarena.telemetry.infrastructure.network.DeviceIpResolver
 import com.flotalamacarena.telemetry.infrastructure.network.HttpTelemetryGateway
@@ -51,16 +53,24 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
 
     // Inyección de dependencias limpia de infraestructura y casos de uso
-    private val configRepo by lazy { SecureConfigRepository(this) }
+    private val configRepo by lazy { SecureConfigRepository(this, BuildConfig.DEFAULT_SERVER_URL) }
     private val locationProvider by lazy { HybridLocationProvider(this) }
     private val telemetryGateway by lazy { HttpTelemetryGateway() }
     private val ipResolver by lazy { DeviceIpResolver() }
+    private val deviceHealthProvider by lazy { AndroidDeviceHealthProvider(this) }
 
     private val getConfigUseCase by lazy { GetDeviceConfigUseCase(configRepo) }
     private val saveConfigUseCase by lazy { SaveDeviceConfigUseCase(configRepo) }
-    private val validatePinUseCase by lazy { ValidateAdminPinUseCase(configRepo, telemetryGateway) }
+    private val validatePinUseCase by lazy {
+        ValidateAdminPinUseCase(
+            configRepository = configRepo,
+            telemetryGateway = telemetryGateway,
+            defaultServerUrl = BuildConfig.DEFAULT_SERVER_URL,
+            defaultApiKey = BuildConfig.DEFAULT_API_KEY
+        )
+    }
     private val sendHeartbeatUseCase by lazy {
-        SendHeartbeatUseCase(configRepo, locationProvider, telemetryGateway, ipResolver)
+        SendHeartbeatUseCase(configRepo, locationProvider, telemetryGateway, ipResolver, deviceHealthProvider)
     }
 
     // Launcher para permisos de ubicación en primer plano
@@ -141,10 +151,13 @@ class MainActivity : AppCompatActivity() {
                 }
                 is ValidateAdminPinUseCase.AuthResult.LockedOut -> {
                     binding.etPassword.setText("")
-                    showSnackbar(
-                        getString(R.string.login_error_locked_out, auth.remainingSeconds),
-                        isError = true
-                    )
+                    val message = if (auth.isRemoteRateLimit) {
+                        val minutes = ((auth.remainingSeconds + 59L) / 60L).coerceAtLeast(1L)
+                        getString(R.string.login_error_remote_rate_limited, minutes, auth.remainingSeconds)
+                    } else {
+                        getString(R.string.login_error_locked_out, auth.remainingSeconds)
+                    }
+                    showSnackbar(message, isError = true)
                 }
                 is ValidateAdminPinUseCase.AuthResult.InvalidCredentials -> {
                     binding.etPassword.setText("")
@@ -189,8 +202,12 @@ class MainActivity : AppCompatActivity() {
         val dialogBinding = DialogAdminConfigBinding.inflate(LayoutInflater.from(this))
 
         dialogBinding.etPlaca.setText(currentConfig.placa)
-        dialogBinding.etServerUrl.setText(currentConfig.serverUrl)
-        dialogBinding.etApiKey.setText(currentConfig.apiKey)
+        dialogBinding.etServerUrl.setText(
+            currentConfig.serverUrl.ifBlank { BuildConfig.DEFAULT_SERVER_URL }
+        )
+        dialogBinding.etApiKey.setText(
+            currentConfig.apiKey.ifBlank { BuildConfig.DEFAULT_API_KEY }
+        )
         dialogBinding.etInterval.setText(currentConfig.syncIntervalMinutes.toString())
 
         fun updateDiagnosticCard() {
@@ -252,7 +269,13 @@ class MainActivity : AppCompatActivity() {
                 val apiKey = dialogBinding.etApiKey.text.toString().trim()
                 val interval = dialogBinding.etInterval.text.toString().toIntOrNull() ?: 15
 
-                when (val result = saveConfigUseCase.execute(placa, serverUrl, apiKey, interval)) {
+                when (val result = saveConfigUseCase.execute(
+                    placa = placa,
+                    serverUrl = serverUrl,
+                    apiKey = apiKey,
+                    intervalMinutes = interval,
+                    requireHttps = BuildConfig.REQUIRE_HTTPS
+                )) {
                     is SaveDeviceConfigUseCase.Result.Success -> {
                         TelemetryWorkScheduler(this@MainActivity).schedulePeriodicTelemetry(interval)
                         showSnackbar("✅ Dispositivo enrolado exitosamente.")

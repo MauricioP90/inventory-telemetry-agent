@@ -1,0 +1,10 @@
+# Plantilla de configuración de firma para APK release (NO subir release-key.properties ni *.jks a Git)
+# Copiar este archivo como release-key.properties en la raíz del proyecto.
+#
+# Para generar el keystore corporativo por primera vez:
+# keytool -genkeypair -v -keystore macarena-telemetry-release.jks -alias flm_telemetry -keyalg RSA -keysize 2048 -validity 10000
+
+storeFile=macarena-telemetry-release.jks
+storePassword=CAMBIAR_PASSWORD_KEYSTORE
+keyAlias=flm_telemetry
+keyPassword=CAMBIAR_PASSWORD_ALIAS

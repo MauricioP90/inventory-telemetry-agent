@@ -19,7 +19,8 @@ class SaveDeviceConfigUseCase(
         placa: String,
         serverUrl: String,
         apiKey: String,
-        intervalMinutes: Int = DeviceConfig.DEFAULT_INTERVAL_MINUTES
+        intervalMinutes: Int = DeviceConfig.DEFAULT_INTERVAL_MINUTES,
+        requireHttps: Boolean = false
     ): Result {
         val cleanPlaca = placa.trim().uppercase()
         if (cleanPlaca.isBlank()) {
@@ -27,7 +28,14 @@ class SaveDeviceConfigUseCase(
         }
 
         val cleanServerUrl = serverUrl.trim().removeSuffix("/")
-        if (!cleanServerUrl.startsWith("http://") && !cleanServerUrl.startsWith("https://")) {
+        if (requireHttps) {
+            if (!cleanServerUrl.startsWith("https://")) {
+                return Result.ValidationError(
+                    "serverUrl",
+                    "En producción la URL del servidor debe comenzar con https://"
+                )
+            }
+        } else if (!cleanServerUrl.startsWith("http://") && !cleanServerUrl.startsWith("https://")) {
             return Result.ValidationError("serverUrl", "La URL del servidor debe comenzar con http:// o https://")
         }
 

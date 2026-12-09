@@ -6,6 +6,7 @@ package com.flotalamacarena.telemetry.domain.models
 sealed class AdminAuthResult {
     object Authorized : AdminAuthResult()
     data class Unauthorized(val message: String) : AdminAuthResult()
+    data class RateLimited(val retryAfterSeconds: Long, val message: String? = null) : AdminAuthResult()
     data class NetworkUnavailable(val reason: String) : AdminAuthResult()
 }
 

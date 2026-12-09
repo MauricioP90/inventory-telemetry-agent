@@ -5,17 +5,19 @@ Este documento es la **guía central y bitácora de seguimiento** del desarrollo
 
 > [!NOTE]
 > **Documento Espejo en el Proyecto Principal:**
-> Este archivo está vinculado directamente con [`/home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md). Ambos deben mantenerse sincronizados al cierre de cada hito.
+> Este archivo está vinculado directamente con [`/home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md). Ambos deben mantenerse sincronizados al cierre de cada hito.
 
 ---
 
 ## 📡 1. Estado Actual del Entorno y Proyecto
 
 * **Directorio del Proyecto**: `/home/tecnologia17/desarrollo/inventory-telemetry-agent`
-* **Repositorio Remoto (GitHub)**: `https://github.com/MauricioP90/inventory-telemetry-agent.git` (Rama: `main`) -> **Activo y Sincronizado**.
+* **Repositorios Remotos**:
+  * GitLab Corporativo (`work`): `https://git.macarena.loc/mauricio.parra/inventory-telemetry-agent.git` (Rama: `main`) -> **Sincronizado en `fa4bef8`**.
+  * GitHub (`origin`): `https://github.com/MauricioP90/inventory-telemetry-agent.git` (Rama: `main`) -> **En `fafc325` (pendiente de push de `fa4bef8`)**.
 * **Java Runtime & Toolchain**: `OpenJDK 21.0.12` (`/usr/bin/java`) + Toolchain `JDK 17` (`~/.gradle/jdks`) -> **Listo**.
 * **Android SDK Local**: `/home/tecnologia17/Android/Sdk` (`platforms;android-35`, `build-tools;35.0.0`, `build-tools;34.0.0`, `platform-tools`) -> **Instalado y Verificado**.
-* **Instalador Compilado (`.apk`)**: `ServiciosFLM.apk` (18 MB en raíz y `/sdcard/Download/`) y `app/build/outputs/apk/debug/app-debug.apk` -> **Generado y Desplegado**.
+* **Instalador Compilado (`.apk`)**: `ServiciosFLM.apk` (18 MB en raíz, compilado el 12/Nov previo a Fase 5.7) y `app/build/outputs/apk/debug/app-debug.apk` -> **Pendiente recompilar con cambios de Fase 5.7+ y preparar build `release`**.
 * **Credencial Administrativa**: Hash SHA-256 con Salt (`FLM#Admin2026`) + Bloqueo de fuerza bruta (3 intentos, 5 min) -> **Blindado y Verificado**.
 * **Android Debug Bridge (ADB)**: `v1.0.41 (34.0.4)` (`/usr/lib/android-sdk/platform-tools/adb`) -> **Listo**.
 * **Visualización en Monitor (Scrcpy)**: Proyección de pantalla y control por mouse de baja latencia sin apps extra en el celular -> **Disponible para instalación (`sudo apt install scrcpy`)**.
@@ -42,6 +44,11 @@ Este documento es la **guía central y bitácora de seguimiento** del desarrollo
 | **Fase 5.4** | **Perfeccionamiento de Camuflaje (Login Realista & Recuperación)**: Eliminación del gesto en microbús (ilustración estática), unificación en Acceso 1 (`FLM#Admin2026`), respuestas de error estándar de login (*"Usuario o contraseña incorrectos"*) y modal creíble de recuperación de credenciales hacia Mesa de Ayuda. | `MainActivity.kt`, `dialog_forgot_password.xml`, `strings.xml`, `ServiciosFLM.apk` | ✅ **Completado** | ✅ Sí (12/Nov/2026) |
 | **Fase 5.5** | **Autenticación Administrativa Híbrida (Remota Backend + Offline Fallback)**: Integración con `POST /api/telemetry/admin-auth` para delegar la autoridad de credenciales a `inventory-node` evitando secuestro de terminales, con fallback local resiliente a SHA-256 cuando no hay red. | `AdminAuthResult.kt`, `TelemetryGateway.kt`, `HttpTelemetryGateway.kt`, `ValidateAdminPinUseCase.kt` | ✅ **Completado** | ✅ Sí (12/Nov/2026) |
 | **Fase 5.6** | **Detección Activa de Sabotaje (Permisos Revocados & GPS Apagado)**: Supervisión activa de permisos en Android (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`) y estado de GPS. Si se revocan o apagan, no detiene el agente: emite de inmediato un latido de emergencia con `tamperingAlert`, últimas coordenadas válidas e IP hacia `POST /api/telemetry/heartbeat`. | `SendHeartbeatUseCase.kt`, `LocationProvider.kt`, `HybridLocationProvider.kt`, `HttpTelemetryGateway.kt` | ✅ **Completado** | ✅ Sí (12/Nov/2026) |
+| **Fase 5.7** | **Auditoría de Seguridad Integral & Hardening Fase 1**: Comparación en tiempo constante (`MessageDigest.isEqual`) en verificación offline del PIN, confinamiento de CA de usuario a `<debug-overrides>` en `network_security_config.xml`, y fail-safe de `SESSION_SECRET` en backend (`fa4bef8`). | `ValidateAdminPinUseCase.kt`, `network_security_config.xml`, `inventory-node/src/index.ts` | ✅ **Completado** | ✅ Sí (17/Nov/2026) |
+| **Fase 5.8** | **Evolución Backend/Web en `cross_Inventory`**: Hashing `scrypt` en `admin_password`, `adminAuthRateLimiter` (`429` tras 5 intentos/15m), regla `TipoActivo.admiteTelemetria`, migración `1783500000000` + `PATCH /controversies/:id/resolve` + auto-normalización `CONFORME` (`AUTO_NORMALIZADA`), `GET /api/health` y certificación QA/E2E (`QA-TEL-01..04`, `QA-SEC-06`). | `cross_Inventory` (`inventory-node`, `inventory-angular`) | ✅ **Certificado en Backend** | ✅ Sí (30/Nov/2026) |
+| **Fase 5.9** | **Manejo Explícito de HTTP `429 Too Many Requests`**: Soporte de `AdminAuthResult.RateLimited`, parseo de cabecera `Retry-After` y `retryAfterSeconds` en `HttpTelemetryGateway`, bloqueo remoto sin fallback silencioso en `ValidateAdminPinUseCase` y aviso al técnico en `MainActivity`. | `AdminAuthResult.kt`, `HttpTelemetryGateway.kt`, `ValidateAdminPinUseCase.kt`, `MainActivity.kt`, `strings.xml` | ✅ **Completado** | ✅ Sí (01/Dic/2026) |
+| **Fase 5.10** | **Preparación de Build `release` para Producción (`svcoinv`)**: Aislamiento estricto de `network_security_config.xml` (`src/main` solo HTTPS/system CA; `src/debug` HTTP local/user CA), `BuildConfig` diferenciado (`https://inventario.flotalamacarena.com` y `REQUIRE_HTTPS=true` en `release`), soporte `secrets.properties` y `release-key.properties`, reglas R8 para `TelemetryWorker`/`BootReceiver`, y corrección en backend `RoleMiddleware.ts` (`DEVICE_TELEMETRY_API_KEY \|\| TELEMETRY_API_KEY`). Compilado `app-release-unsigned.apk` (3.6 MB). | `app/build.gradle.kts`, `proguard-rules.pro`, `src/debug/res/xml/network_security_config.xml`, `SaveDeviceConfigUseCase.kt`, `RoleMiddleware.ts` | ✅ **Preparado (pendiente firma `.jks` y clave real de `svcoinv`)** | ✅ Sí (01/Dic/2026) |
+| **Fase 5.11** | **Telemetría de Diagnóstico de Hardware y Conectividad (E2E)**: Captura nativa en Android (`AndroidDeviceHealthProvider`) y persistencia/visualización en `cross_Inventory` de `precisionMetros`, `gpsProveedor`, `bateriaNivel`, `bateriaCargando`, `redTipo` e `isMock` explícito con migración `1783600000000`. | `DeviceHealthSnapshot.kt`, `AndroidDeviceHealthProvider.kt`, `SendHeartbeatUseCase.kt`, `1783600000000-AddTelemetryDeviceDiagnostics.ts`, `telemetria-tab.component.html`, `inventory-table.component.ts` | ✅ **Completado** | ✅ Sí (09/Dic/2026) |
 
 ---
 
@@ -49,7 +56,7 @@ Este documento es la **guía central y bitácora de seguimiento** del desarrollo
 
 ### ADR-001: Separación de Repositorio con Documento Puente (06/Nov/2026)
 * **Contexto**: Incluir el proyecto Android dentro de `cross_Inventory` añadiría archivos de compilación móvil, cachés de Gradle y configuraciones de SDK ajenas al stack Node/Angular.
-* **Decisión**: Alojar la aplicación en `/home/tecnologia17/desarrollo/inventory-telemetry-agent` (siguiendo el mismo patrón exitoso de `/home/tecnologia17/desarrollo/inventory-e2e`) y mantener sincronizado `/home/tecnologia17/desarrollo/cross_Inventory/AGENTE_TELEMETRIA_MOVIL.md`.
+* **Decisión**: Alojar la aplicación en `/home/tecnologia17/desarrollo/inventory-telemetry-agent` (siguiendo el mismo patrón exitoso de `/home/tecnologia17/desarrollo/inventory-e2e`) y mantener sincronizado `/home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md`.
 
 ### ADR-002: Compatibilidad Unificada Android 11+ a Android 17 mediante `WorkManager` (06/Nov/2026)
 * **Contexto**: El celular de pruebas corre **Android 17** mientras que las terminales POS corren **Android 11+**. Las versiones modernas de Android restringen severamente el lanzamiento de servicios en segundo plano desde `BOOT_COMPLETED`.
@@ -154,5 +161,24 @@ Se certificó el flujo completo de telemetría y geocercas en el dispositivo mó
   2. **Backend Central (`inventory-node`)**:
      * `src/index.ts`: Validación a prueba de fallos (*fail-safe*) que bloquea el arranque en producción si `SESSION_SECRET` está ausente o utiliza el valor por defecto.
      * `PasswordHasher.ts` & `test_security_suite.ts`: Verificación exitosa de los 14 casos de prueba de seguridad (scryptSync, timingSafeEqual, validación binaria por Magic Bytes, protección contra path traversal y caducidad de enlaces mágicos).
+
+---
+
+## 🚀 8. Checklist de Continuación y Pendientes Inmediatos (Sincronizado 01/Dic/2026)
+
+Alineado con la **Sección 7** de [`docs/AGENTE_TELEMETRIA_MOVIL.md`](file:///home/tecnologia17/desarrollo/cross_Inventory/docs/AGENTE_TELEMETRIA_MOVIL.md):
+
+1. ~~**Manejo explícito de HTTP `429 Too Many Requests` (`adminAuthRateLimiter`)**~~ ✅ **(Completado en Fase 5.9 — 01/Dic/2026)**:
+   * Actualizados `AdminAuthResult.kt`, `HttpTelemetryGateway.kt`, `ValidateAdminPinUseCase.kt`, `MainActivity.kt` y `strings.xml` para interpretar `Retry-After` / `retryAfterSeconds`, bloquear localmente durante la ventana del servidor sin hacer *fallback* silencioso y mostrar el tiempo restante al técnico.
+2. **Preparación de Build `release` para Producción (`svcoinv`)** — ⏳ **Código listo; pendiente firma `.jks` y secreto final de `svcoinv` (Fase 5.10 — 01/Dic/2026)**:
+   * ✅ **Completado en código**: compilación `release` configurada con `https://inventario.flotalamacarena.com`, `REQUIRE_HTTPS=true`, `network_security_config.xml` aislado (sin `cleartextTraffic` ni `<debug-overrides>`), reglas R8 (`app-release-unsigned.apk` generado en `3.6 MB`), plantillas `secrets.properties.example` / `release-key.properties.example`, y corrección en `inventory-node/RoleMiddleware.ts` para leer `DEVICE_TELEMETRY_API_KEY` (con respaldo a `TELEMETRY_API_KEY`).
+   * ⏳ **Pendiente operativo**: crear `release-key.properties` con el keystore `.jks` corporativo y `secrets.properties` con la clave `DEVICE_TELEMETRY_API_KEY` productiva de `svcoinv` para emitir el `app-release.apk` firmado.
+3. ~~**Evaluar telemetría de dispositivo adicional (opcional)**~~ ✅ **(Completado en Fase 5.11 — 09/Dic/2026)**:
+   * Implementado de extremo a extremo: `AndroidDeviceHealthProvider` captura `bateriaNivel`, `bateriaCargando` y `redTipo` (junto con `precisionMetros`, `gpsProveedor` e `isMock`), `inventory-node` los sanitiza y persiste mediante la migración `1783600000000-AddTelemetryDeviceDiagnostics.ts` *(ejecutar `pnpm run migration:run` en local/`svcoinv`)*, y `inventory-angular` los muestra en la ficha del activo y bandeja de controversias.
+4. **Regresión física en POS / Android 11–17**:
+   * Probar latido `CONFORME` posterior a una controversia para validar de extremo a extremo la auto-normalización (`AUTO_NORMALIZADA`) implementada en la Fase 5.8.
+5. **Reforma White-Label (deuda técnica registrada)**:
+   * Desacoplar a futuro logotipos e identidad visual de Flota La Macarena para uso multi-proyecto (ver `README.md`).
+
 
 

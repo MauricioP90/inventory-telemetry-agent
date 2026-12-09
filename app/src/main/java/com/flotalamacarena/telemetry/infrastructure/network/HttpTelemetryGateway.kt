@@ -30,13 +30,8 @@ class HttpTelemetryGateway(
     ): HeartbeatResult = withContext(Dispatchers.IO) {
         val endpoint = buildEndpoint(serverUrl)
 
-        val jsonBody = JSONObject().apply {
-            put("placa", heartbeat.placa)
-            put("latitud", heartbeat.latitud)
-            put("longitud", heartbeat.longitud)
-            put("ipAddress", heartbeat.ipAddress)
-            heartbeat.tamperingAlert?.let { put("tamperingAlert", it) }
-        }.toString()
+        val payloadFields = buildHeartbeatFieldMap(heartbeat)
+        val jsonBody = JSONObject(payloadFields).toString()
 
         val mediaType = "application/json; charset=utf-8".toMediaType()
         val requestBody = jsonBody.toRequestBody(mediaType)
@@ -129,6 +124,12 @@ class HttpTelemetryGateway(
                         Log.w(TAG, "⛔ Credencial administrativa rechazada por el servidor (401): $responseBody")
                         AdminAuthResult.Unauthorized("Credencial rechazada por el servidor central.")
                     }
+                    429 -> {
+                        val retryAfterHeader = response.header("Retry-After")
+                        val rateLimited = parseRateLimitResponse(responseBody, retryAfterHeader)
+                        Log.w(TAG, "🛑 Servidor bloqueó autenticación por exceso de intentos (429). Reintentar en ${rateLimited.retryAfterSeconds}s.")
+                        rateLimited
+                    }
                     else -> {
                         Log.w(TAG, "⚠️ Respuesta inesperada del servidor ($statusCode): $responseBody")
                         AdminAuthResult.NetworkUnavailable("Código de respuesta inesperado: $statusCode")
@@ -167,6 +168,60 @@ class HttpTelemetryGateway(
         private const val ENDPOINT_PATH = "/api/telemetry/heartbeat"
         private const val ENDPOINT_ADMIN_AUTH = "/api/telemetry/admin-auth"
         private const val HEADER_API_KEY = "X-Device-Api-Key"
+        private const val DEFAULT_RATE_LIMIT_SECONDS = 900L
+
+        private val RETRY_AFTER_JSON_REGEX = Regex(""""retryAfterSeconds"\s*:\s*(\d+)""")
+        private val MESSAGE_JSON_REGEX = Regex(""""message"\s*:\s*"([^"]+)"""")
+
+        internal fun buildHeartbeatFieldMap(heartbeat: TelemetryHeartbeat): Map<String, Any> {
+            return buildMap {
+                put("placa", heartbeat.placa)
+                put("latitud", heartbeat.latitud)
+                put("longitud", heartbeat.longitud)
+                put("ipAddress", heartbeat.ipAddress)
+                put("isMock", heartbeat.isMock)
+                heartbeat.tamperingAlert?.let { put("tamperingAlert", it) }
+                heartbeat.precisionMetros?.let { put("precisionMetros", it) }
+                heartbeat.gpsProveedor?.let { put("gpsProveedor", it) }
+                heartbeat.bateriaNivel?.let { put("bateriaNivel", it) }
+                heartbeat.bateriaCargando?.let { put("bateriaCargando", it) }
+                heartbeat.redTipo?.let { put("redTipo", it) }
+            }
+        }
+
+        internal fun parseRateLimitResponse(
+            responseBody: String,
+            retryAfterHeader: String?
+        ): AdminAuthResult.RateLimited {
+            var retrySeconds = retryAfterHeader?.trim()?.toLongOrNull()
+            var serverMessage: String? = null
+
+            if (responseBody.isNotBlank()) {
+                try {
+                    val json = JSONObject(responseBody)
+                    if (retrySeconds == null && json.has("retryAfterSeconds")) {
+                        retrySeconds = json.optLong("retryAfterSeconds", 0L).takeIf { it > 0L }
+                    }
+                    if (json.has("message")) {
+                        serverMessage = json.optString("message").takeIf { it.isNotBlank() }
+                    }
+                } catch (_: Throwable) {
+                    // Fallback seguro para entornos JVM sin implementación de org.json o cuerpos no JSON
+                    if (retrySeconds == null) {
+                        retrySeconds = RETRY_AFTER_JSON_REGEX.find(responseBody)
+                            ?.groupValues?.getOrNull(1)?.toLongOrNull()
+                    }
+                    serverMessage = MESSAGE_JSON_REGEX.find(responseBody)
+                        ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                }
+            }
+
+            val resolvedSeconds = (retrySeconds ?: DEFAULT_RATE_LIMIT_SECONDS).coerceAtLeast(1L)
+            return AdminAuthResult.RateLimited(
+                retryAfterSeconds = resolvedSeconds,
+                message = serverMessage
+            )
+        }
 
         fun defaultClient(): OkHttpClient {
             return OkHttpClient.Builder()

@@ -2,10 +2,12 @@ package com.flotalamacarena.telemetry.application
 
 import com.flotalamacarena.telemetry.application.usecases.SendHeartbeatUseCase
 import com.flotalamacarena.telemetry.domain.models.DeviceConfig
+import com.flotalamacarena.telemetry.domain.models.DeviceHealthSnapshot
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
 import com.flotalamacarena.telemetry.domain.models.LocationPoint
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
 import com.flotalamacarena.telemetry.domain.ports.ConfigRepository
+import com.flotalamacarena.telemetry.domain.ports.DeviceHealthProvider
 import com.flotalamacarena.telemetry.domain.ports.IpResolver
 import com.flotalamacarena.telemetry.domain.ports.LocationProvider
 import com.flotalamacarena.telemetry.domain.ports.TelemetryGateway
@@ -180,6 +182,50 @@ class SendHeartbeatUseCaseTest {
         assertEquals("MOCK_LOCATION_DETECTED", sent.tamperingAlert)
         assertEquals(4.1500, sent.latitud, 0.0001)
         assertEquals(-73.6300, sent.longitud, 0.0001)
+        assertTrue(sent.isMock)
+    }
+
+    @Test
+    fun `cuando hay DeviceHealthProvider debe incluir precision, proveedor, bateria y red`() = runBlocking {
+        val fakeHealthProvider = FakeDeviceHealthProvider(
+            DeviceHealthSnapshot(
+                batteryLevel = 84,
+                isCharging = true,
+                networkType = "CELULAR"
+            )
+        )
+        val useCaseWithHealth = SendHeartbeatUseCase(
+            configRepository = fakeConfigRepo,
+            locationProvider = fakeLocationProvider,
+            telemetryGateway = fakeGateway,
+            ipResolver = fakeIpResolver,
+            deviceHealthProvider = fakeHealthProvider
+        )
+        fakeConfigRepo.setConfigData(
+            DeviceConfig(
+                placa = "POS-CS30-01",
+                serverUrl = "https://inventario.flotalamacarena.com",
+                apiKey = "prod-key",
+                isEnrolled = true
+            )
+        )
+        fakeLocationProvider.currentLocationPoint = LocationPoint(
+            latitude = 4.1420,
+            longitude = -73.6266,
+            accuracyMeters = 14.5f,
+            provider = "fused",
+            isMock = false
+        )
+
+        val result = useCaseWithHealth.execute()
+
+        assertTrue(result is HeartbeatResult.Success)
+        val sent = fakeGateway.sentHeartbeats.single()
+        assertEquals(14.5f, sent.precisionMetros)
+        assertEquals("fused", sent.gpsProveedor)
+        assertEquals(84, sent.bateriaNivel)
+        assertEquals(true, sent.bateriaCargando)
+        assertEquals("CELULAR", sent.redTipo)
     }
 
     // Fakes
@@ -244,5 +290,11 @@ class SendHeartbeatUseCaseTest {
     class FakeIpResolver : IpResolver {
         var ipToReturn = "127.0.0.1"
         override fun resolveIpAddress(): String = ipToReturn
+    }
+
+    class FakeDeviceHealthProvider(
+        private val snapshot: DeviceHealthSnapshot
+    ) : DeviceHealthProvider {
+        override fun captureHealthSnapshot(): DeviceHealthSnapshot = snapshot
     }
 }

@@ -9,6 +9,7 @@
     <string name="access_restricted">Acceso restringido: Contacte al Administrador de TI.</string>
     <string name="login_error_invalid_credentials">Usuario o contraseña incorrectos. Por favor verifique sus datos.</string>
     <string name="login_error_locked_out">Demasiados intentos fallidos. Terminal bloqueada por seguridad. Espere %1$d s.</string>
+    <string name="login_error_remote_rate_limited">Demasiados intentos fallidos. Acceso bloqueado temporalmente por el servidor. Espere %1$d min (%2$d s).</string>
     
     <!-- Recuperación de contraseña corporativa -->
     <string name="title_forgot_password">Recuperación de Credenciales</string>

@@ -4,6 +4,7 @@ import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
 import com.flotalamacarena.telemetry.domain.models.LocationPoint
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
 import com.flotalamacarena.telemetry.domain.ports.ConfigRepository
+import com.flotalamacarena.telemetry.domain.ports.DeviceHealthProvider
 import com.flotalamacarena.telemetry.domain.ports.IpResolver
 import com.flotalamacarena.telemetry.domain.ports.LocationProvider
 import com.flotalamacarena.telemetry.domain.ports.TelemetryGateway
@@ -12,7 +13,7 @@ import com.flotalamacarena.telemetry.domain.ports.TelemetryGateway
  * Caso de uso principal para orquestar la emisión del latido de telemetría:
  * 1. Verifica si el equipo está enrolado con placa y credenciales válidas.
  * 2. Captura coordenadas satelitales / red (o recurre a última ubicación conocida).
- * 3. Resuelve la IP local.
+ * 3. Resuelve la IP local y diagnóstico ligero de hardware (batería, red, precisión GPS).
  * 4. Construye el payload exacto para TelemetryController.ts.
  * 5. Envía la solicitud HTTP a inventory-node con cabecera X-Device-Api-Key.
  */
@@ -20,7 +21,8 @@ class SendHeartbeatUseCase(
     private val configRepository: ConfigRepository,
     private val locationProvider: LocationProvider,
     private val telemetryGateway: TelemetryGateway,
-    private val ipResolver: IpResolver
+    private val ipResolver: IpResolver,
+    private val deviceHealthProvider: DeviceHealthProvider? = null
 ) {
 
     suspend fun execute(): HeartbeatResult {
@@ -43,6 +45,7 @@ class SendHeartbeatUseCase(
         if (tamperingAlert != null) {
             val lastCoords = configRepository.getLastKnownCoordinates()
             val ipAddress = ipResolver.resolveIpAddress()
+            val health = deviceHealthProvider?.captureHealthSnapshot()
 
             val alertHeartbeat = TelemetryHeartbeat(
                 placa = config.placa,
@@ -50,7 +53,10 @@ class SendHeartbeatUseCase(
                 longitud = lastCoords?.second ?: 0.0,
                 ipAddress = ipAddress,
                 timestamp = System.currentTimeMillis(),
-                tamperingAlert = tamperingAlert
+                tamperingAlert = tamperingAlert,
+                bateriaNivel = health?.batteryLevel,
+                bateriaCargando = health?.isCharging,
+                redTipo = health?.networkType
             )
 
             return telemetryGateway.sendHeartbeat(
@@ -88,6 +94,7 @@ class SendHeartbeatUseCase(
         }
 
         val ipAddress = ipResolver.resolveIpAddress()
+        val health = deviceHealthProvider?.captureHealthSnapshot()
 
         val heartbeat = TelemetryHeartbeat(
             placa = config.placa,
@@ -95,7 +102,13 @@ class SendHeartbeatUseCase(
             longitud = location.longitude,
             ipAddress = ipAddress,
             timestamp = System.currentTimeMillis(),
-            tamperingAlert = tamperingAlert
+            tamperingAlert = tamperingAlert,
+            isMock = location.isMock,
+            precisionMetros = location.accuracyMeters.takeIf { it > 0f },
+            gpsProveedor = location.provider.takeIf { it.isNotBlank() },
+            bateriaNivel = health?.batteryLevel,
+            bateriaCargando = health?.isCharging,
+            redTipo = health?.networkType
         )
 
         val result = telemetryGateway.sendHeartbeat(

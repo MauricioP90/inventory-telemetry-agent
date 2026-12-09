@@ -17,7 +17,7 @@ class TelemetryApplication : Application() {
 
         // Si el equipo ya está enrolado, garantizar que el demonio WorkManager esté activo
         try {
-            val configRepo = SecureConfigRepository(this)
+            val configRepo = SecureConfigRepository(this, BuildConfig.DEFAULT_SERVER_URL)
             if (configRepo.isEnrolled()) {
                 val config = configRepo.getConfig()
                 val scheduler = TelemetryWorkScheduler(this)

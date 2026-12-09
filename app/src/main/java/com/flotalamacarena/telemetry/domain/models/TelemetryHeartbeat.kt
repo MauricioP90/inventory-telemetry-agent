@@ -2,8 +2,7 @@ package com.flotalamacarena.telemetry.domain.models
 
 /**
  * Carga útil (Payload) del latido de telemetría enviado a inventory-node.
- * Debe coincidir exactamente con el contrato esperado por TelemetryController.ts:
- * { "placa": String, "latitud": Double, "longitud": Double, "ipAddress": String }
+ * Incluye coordenadas, IP, alertas anti-sabotaje y diagnóstico opcional del dispositivo.
  */
 data class TelemetryHeartbeat(
     val placa: String,
@@ -11,5 +10,11 @@ data class TelemetryHeartbeat(
     val longitud: Double,
     val ipAddress: String,
     val timestamp: Long = System.currentTimeMillis(),
-    val tamperingAlert: String? = null
+    val tamperingAlert: String? = null,
+    val isMock: Boolean = false,
+    val precisionMetros: Float? = null,
+    val gpsProveedor: String? = null,
+    val bateriaNivel: Int? = null,
+    val bateriaCargando: Boolean? = null,
+    val redTipo: String? = null
 )

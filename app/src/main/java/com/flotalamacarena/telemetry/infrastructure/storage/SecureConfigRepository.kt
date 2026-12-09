@@ -15,7 +15,8 @@ import com.flotalamacarena.telemetry.domain.ports.ConfigRepository
  * pueda presentar limitaciones de proveedor.
  */
 class SecureConfigRepository(
-    private val context: Context
+    private val context: Context,
+    private val defaultServerUrl: String = DeviceConfig.DEFAULT_SERVER_URL
 ) : ConfigRepository {
 
     private val prefs: SharedPreferences by lazy {
@@ -43,7 +44,7 @@ class SecureConfigRepository(
 
     override fun getConfig(): DeviceConfig {
         val placa = prefs.getString(KEY_PLACA, "") ?: ""
-        val serverUrl = prefs.getString(KEY_SERVER_URL, DeviceConfig.DEFAULT_SERVER_URL) ?: DeviceConfig.DEFAULT_SERVER_URL
+        val serverUrl = prefs.getString(KEY_SERVER_URL, defaultServerUrl) ?: defaultServerUrl
         val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
         val interval = prefs.getInt(KEY_INTERVAL, DeviceConfig.DEFAULT_INTERVAL_MINUTES)
         val isEnrolled = prefs.getBoolean(KEY_IS_ENROLLED, false)

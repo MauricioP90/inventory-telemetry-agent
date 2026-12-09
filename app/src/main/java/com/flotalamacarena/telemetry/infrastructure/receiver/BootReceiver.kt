@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.flotalamacarena.telemetry.BuildConfig
 import com.flotalamacarena.telemetry.infrastructure.storage.SecureConfigRepository
 import com.flotalamacarena.telemetry.infrastructure.work.TelemetryWorkScheduler
 
@@ -26,7 +27,7 @@ class BootReceiver : BroadcastReceiver() {
         )
 
         if (action in validActions) {
-            val configRepo = SecureConfigRepository(context.applicationContext)
+            val configRepo = SecureConfigRepository(context.applicationContext, BuildConfig.DEFAULT_SERVER_URL)
 
             if (configRepo.isEnrolled()) {
                 val config = configRepo.getConfig()
