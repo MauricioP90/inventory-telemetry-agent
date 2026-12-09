@@ -2,39 +2,97 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_admin_dialog"
+    android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="20dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Gestión de Dispositivo (TI)"
-            android:textColor="@color/brand_primary"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Parámetros técnicos de enlace y telemetría de activos."
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
-
-        <!-- Tarjeta de Estado y Diagnóstico Actual -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Encabezado con título y botón X discreto -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Gestión de Dispositivo"
+                    android:textColor="@color/admin_text_primary"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Vinculación y parámetros técnicos del equipo."
+                    android:textColor="@color/admin_text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/btnCloseAdminDialog"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Cerrar ventana"
+                android:padding="8dp"
+                android:src="@drawable/ic_close"
+                app:tint="@color/admin_text_secondary" />
+        </LinearLayout>
+
+        <!-- Banner compacto cuando el equipo aún NO está vinculado -->
+        <LinearLayout
+            android:id="@+id/cardUnenrolledBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_badge_warning"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="● PENDIENTE DE VINCULACIÓN"
+                android:textColor="@color/status_warning"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Complete la placa del activo e ingrese el ticket generado en el portal web."
+                android:textColor="@color/admin_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Tarjeta de Estado y Diagnóstico (Visible cuando YA está enrolado) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardDiagnosticEnrolled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/admin_card_bg"
             app:cardCornerRadius="12dp"
-            app:cardElevation="2dp"
-            app:strokeWidth="1dp"
-            app:strokeColor="#E0E0E0">
+            app:cardElevation="0dp"
+            app:strokeColor="@color/admin_card_stroke"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -42,177 +100,228 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <TextView
-                    android:id="@+id/tvDiagStatus"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="ESTADO: ENROLADO"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/status_ok" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvDiagStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="● ENROLADO"
+                        android:textColor="@color/status_ok"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvDiagPlaca"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:text="SIN PLACA"
+                        android:textColor="@color/admin_text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/tvDiagAuthMode"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="6dp"
                     android:text="Credencial: Sin configurar"
-                    android:textSize="11sp"
-                    android:textColor="#475569" />
+                    android:textColor="@color/admin_text_secondary"
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/tvDiagCoords"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:text="Coordenadas: 4.7095, -74.0617"
-                    android:textSize="12sp"
-                    android:textColor="#333333" />
+                    android:layout_marginTop="4dp"
+                    android:text="Coordenadas: Aún sin registrar"
+                    android:textColor="@color/admin_text_secondary"
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/tvDiagLastHeartbeat"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Último latido: Esperando sincronización..."
-                    android:textSize="12sp"
-                    android:textColor="#666666" />
+                    android:text="Último latido: Pendiente de sincronización"
+                    android:textColor="@color/admin_text_muted"
+                    android:textSize="11sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnDiagSync"
                     android:layout_width="wrap_content"
                     android:layout_height="38dp"
-                    android:layout_marginTop="10dp"
+                    android:layout_marginTop="12dp"
+                    android:backgroundTint="@color/brand_primary"
                     android:text="Sincronizar Latido Ahora"
-                    android:textSize="11sp"
-                    app:cornerRadius="19dp"
-                    android:backgroundTint="@color/brand_primary" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Enrolamiento Seguro por Ticket / QR (Token Individual) -->
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="1dp"
-            app:cardBackgroundColor="#F8FAFC"
-            app:strokeWidth="1dp"
-            app:strokeColor="#CBD5E1">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="14dp">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Enrolamiento por Ticket Único (Recomendado)"
-                    android:textColor="#0F172A"
+                    android:textAllCaps="false"
+                    android:textColor="@color/white"
                     android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="Genere el ticket temporal en el portal web y péguelo aquí para obtener un token exclusivo de este equipo."
-                    android:textColor="#64748B"
-                    android:textSize="11sp" />
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:hint="Código ENR-... o JSON del QR"
-                    app:boxStrokeColor="@color/brand_primary"
-                    app:hintTextColor="@color/brand_primary">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etEnrollmentCode"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:inputType="text"
-                        android:maxLines="2"
-                        android:textSize="12sp" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnRedeemTicket"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="38dp"
-                    android:layout_marginTop="8dp"
-                    android:text="Canjear Ticket y Enrolar"
-                    android:textSize="11sp"
-                    android:textColor="@color/brand_primary"
-                    app:strokeColor="@color/brand_primary"
                     app:cornerRadius="19dp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Campo: Placa -->
-        <com.google.android.material.textfield.TextInputLayout
+        <!-- Sección de Placa + Ingreso de Ticket -->
+        <LinearLayout
+            android:id="@+id/layoutEnrollmentSection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:hint="Placa / Serial del Activo"
-            app:boxStrokeColor="@color/brand_primary"
-            app:hintTextColor="@color/brand_primary">
+            android:layout_marginTop="14dp"
+            android:orientation="vertical">
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etPlaca"
+            <!-- Campo 1: Placa / Serial del Activo -->
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilPlaca"
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:inputType="textCapCharacters"
-                android:maxLines="1" />
-        </com.google.android.material.textfield.TextInputLayout>
+                android:hint="Placa / Serial del Activo"
+                android:textColorHint="@color/admin_text_muted"
+                app:boxStrokeColor="@color/brand_primary"
+                app:hintTextColor="@color/brand_primary">
 
-        <!-- Campo: Servidor URL -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="URL del Backend Receptor"
-            app:boxStrokeColor="@color/brand_primary"
-            app:hintTextColor="@color/brand_primary">
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etPlaca"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textCapCharacters"
+                    android:maxLines="1"
+                    android:textColor="@color/admin_text_primary" />
+            </com.google.android.material.textfield.TextInputLayout>
 
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etServerUrl"
+            <!-- Campo 2: Tarjeta de Ingreso de Ticket -->
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:inputType="textUri"
-                android:maxLines="1" />
-        </com.google.android.material.textfield.TextInputLayout>
+                android:layout_marginTop="14dp"
+                app:cardBackgroundColor="@color/admin_card_bg"
+                app:cardCornerRadius="12dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@color/admin_card_stroke"
+                app:strokeWidth="1dp">
 
-        <!-- Campo: API Key -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Ingreso de Ticket"
+                            android:textColor="@color/admin_text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvTicketValidityBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_badge_timer"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="3dp"
+                            android:text="Vigencia: 10 min"
+                            android:textColor="@color/admin_badge_timer_text"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Genere el ticket temporal en el portal web, escanee el QR o ingrese el código ENR."
+                        android:textColor="@color/admin_text_secondary"
+                        android:textSize="12sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnScanQr"
+                        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginTop="10dp"
+                        android:text="Leer código QR"
+                        android:textAllCaps="false"
+                        android:textColor="@color/brand_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        app:cornerRadius="10dp"
+                        app:icon="@drawable/ic_qr_code_scanner"
+                        app:iconGravity="textStart"
+                        app:iconPadding="8dp"
+                        app:iconTint="@color/brand_primary"
+                        app:strokeColor="@color/brand_primary" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.textfield.TextInputLayout
+                            android:id="@+id/tilEnrollmentCode"
+                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:hint="Código ENR-..."
+                            android:textColorHint="@color/admin_text_muted"
+                            app:boxStrokeColor="@color/brand_primary"
+                            app:hintTextColor="@color/brand_primary">
+
+                            <com.google.android.material.textfield.TextInputEditText
+                                android:id="@+id/etEnrollmentCode"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:inputType="textNoSuggestions"
+                                android:maxLines="2"
+                                android:textColor="@color/admin_text_primary"
+                                android:textSize="13sp" />
+                        </com.google.android.material.textfield.TextInputLayout>
+
+                        <ImageButton
+                            android:id="@+id/btnPasteTicket"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="6dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="Pegar código desde portapapeles"
+                            android:padding="10dp"
+                            android:src="@drawable/ic_content_paste"
+                            app:tint="@color/brand_primary" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+
+        <!-- Campo 3: Intervalo de reporte -->
         <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilInterval"
+            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="API Key (X-Device-Api-Key)"
+            android:layout_marginTop="14dp"
+            android:hint="Intervalo de reporte (minutos)"
+            android:textColorHint="@color/admin_text_muted"
             app:boxStrokeColor="@color/brand_primary"
-            app:hintTextColor="@color/brand_primary"
-            app:passwordToggleEnabled="true">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etApiKey"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="textPassword"
-                android:maxLines="1" />
-        </com.google.android.material.textfield.TextInputLayout>
-
-        <!-- Campo: Intervalo -->
-        <com.google.android.material.textfield.TextInputLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="Intervalo de latido (minutos)"
-            app:boxStrokeColor="@color/brand_primary"
+            app:helperText="Rango permitido: 15 a 480 min (recomendado: 60)"
+            app:helperTextTextColor="@color/admin_text_muted"
             app:hintTextColor="@color/brand_primary">
 
             <com.google.android.material.textfield.TextInputEditText
@@ -221,8 +330,120 @@
                 android:layout_height="wrap_content"
                 android:inputType="number"
                 android:maxLines="1"
-                android:text="60" />
+                android:text="60"
+                android:textColor="@color/admin_text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Opciones avanzadas colapsables (URL del Servidor) -->
+        <TextView
+            android:id="@+id/btnToggleAdvanced"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingVertical="6dp"
+            android:text="▸ Opciones avanzadas (URL del servidor)"
+            android:textColor="@color/admin_text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/tilServerUrl"
+            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="URL del Backend Receptor"
+            android:textColorHint="@color/admin_text_muted"
+            android:visibility="gone"
+            app:boxStrokeColor="@color/brand_primary"
+            app:hintTextColor="@color/brand_primary">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etServerUrl"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textUri"
+                android:maxLines="1"
+                android:textColor="@color/admin_text_primary"
+                android:textSize="13sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <!-- Mensaje de estado / validación dentro del diálogo -->
+        <TextView
+            android:id="@+id/tvAdminFeedback"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <!-- Acción principal de ticket: Vincular Dispositivo / Canjear Nuevo Ticket -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRedeemTicket"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="16dp"
+            android:backgroundTint="@color/brand_primary"
+            android:text="Vincular Dispositivo"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:cornerRadius="12dp" />
+
+        <!-- Acción cuando ya está enrolado: Guardar Configuración (intervalo/URL) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSaveConfig"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="14dp"
+            android:backgroundTint="@color/brand_primary"
+            android:text="Guardar Configuración"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:cornerRadius="12dp" />
+
+        <!-- Botón secundario para desplegar el formulario de nuevo ticket cuando ya está enrolado -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnToggleRenewTicket"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:text="Renovar vínculo con nuevo Ticket"
+            android:textAllCaps="false"
+            android:textColor="@color/brand_primary"
+            android:textSize="13sp"
+            android:visibility="gone"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/brand_primary" />
+
+        <!-- Separador y acción destructiva discreta cuando ya está enrolado -->
+        <View
+            android:id="@+id/dividerEnrolledFooter"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="16dp"
+            android:background="@color/admin_divider"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnUnenroll"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginTop="4dp"
+            android:text="Desvincular este dispositivo"
+            android:textAllCaps="false"
+            android:textColor="@color/status_error"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
     </LinearLayout>
 </ScrollView>

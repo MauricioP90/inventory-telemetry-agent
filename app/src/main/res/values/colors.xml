@@ -30,4 +30,18 @@
     <color name="status_ok">#2E7D32</color>
     <color name="status_warning">#E65100</color>
     <color name="status_error">#E53935</color>
+
+    <!-- Tokens Semánticos Panel de Gestión (Día / Blanco Limpio) -->
+    <color name="admin_dialog_bg">#FFFFFF</color>
+    <color name="admin_card_bg">#F8FAFC</color>
+    <color name="admin_card_stroke">#E2E8F0</color>
+    <color name="admin_text_primary">#0F172A</color>
+    <color name="admin_text_secondary">#475569</color>
+    <color name="admin_text_muted">#64748B</color>
+    <color name="admin_input_stroke">#CBD5E1</color>
+    <color name="admin_badge_timer_bg">#EFF6FF</color>
+    <color name="admin_badge_timer_stroke">#BFDBFE</color>
+    <color name="admin_badge_timer_text">#1D4ED8</color>
+    <color name="admin_badge_warning_bg">#FFF7ED</color>
+    <color name="admin_divider">#E2E8F0</color>
 </resources>

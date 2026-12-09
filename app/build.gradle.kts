@@ -190,6 +190,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
+    // Lector QR ligero offline (sin dependencia obligatoria de Play Services)
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
     // Pruebas Unitarias
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

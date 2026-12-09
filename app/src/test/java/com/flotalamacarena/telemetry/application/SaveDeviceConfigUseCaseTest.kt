@@ -83,6 +83,24 @@ class SaveDeviceConfigUseCaseTest {
         assertEquals("https://inventario.flotalamacarena.com", fakeRepository.getConfig().serverUrl)
     }
 
+    @Test
+    fun `actualizar intervalo debe preservar el tokenPrefix individual existente`() {
+        val result = useCase.execute(
+            placa = "1528-003000",
+            serverUrl = "https://inventario.flotalamacarena.com",
+            apiKey = "dtv1.9f3a12bc.secreto",
+            intervalMinutes = 120,
+            requireHttps = true,
+            tokenPrefix = "dtv1.9f3a12bc"
+        )
+
+        assertTrue(result is SaveDeviceConfigUseCase.Result.Success)
+        val saved = fakeRepository.getConfig()
+        assertEquals(120, saved.syncIntervalMinutes)
+        assertEquals("dtv1.9f3a12bc", saved.tokenPrefix)
+        assertTrue(saved.usesIndividualToken)
+    }
+
     // Fake in-memory repository for unit testing
     class FakeConfigRepository : ConfigRepository {
         private var config = DeviceConfig()

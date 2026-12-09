@@ -20,7 +20,8 @@ class SaveDeviceConfigUseCase(
         serverUrl: String,
         apiKey: String,
         intervalMinutes: Int = DeviceConfig.DEFAULT_INTERVAL_MINUTES,
-        requireHttps: Boolean = false
+        requireHttps: Boolean = false,
+        tokenPrefix: String? = null
     ): Result {
         val cleanPlaca = placa.trim().uppercase()
         if (cleanPlaca.isBlank()) {
@@ -54,7 +55,8 @@ class SaveDeviceConfigUseCase(
             serverUrl = cleanServerUrl,
             apiKey = cleanApiKey,
             syncIntervalMinutes = validInterval,
-            isEnrolled = true
+            isEnrolled = true,
+            tokenPrefix = tokenPrefix
         )
 
         val saved = configRepository.saveConfig(newConfig)

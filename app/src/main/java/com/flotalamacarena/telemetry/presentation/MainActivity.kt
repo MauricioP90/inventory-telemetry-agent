@@ -2,6 +2,7 @@ package com.flotalamacarena.telemetry.presentation
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -39,6 +40,8 @@ import com.flotalamacarena.telemetry.infrastructure.network.HttpTelemetryGateway
 import com.flotalamacarena.telemetry.infrastructure.storage.SecureConfigRepository
 import com.flotalamacarena.telemetry.infrastructure.work.TelemetryWorkScheduler
 import com.google.android.material.snackbar.Snackbar
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,6 +123,36 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) {
         checkBatteryOptimizationExemption()
+    }
+
+    private var onQrScannedCallback: ((String) -> Unit)? = null
+
+    private val qrScanLauncher = registerForActivityResult(ScanContract()) { result ->
+        val contents = result.contents?.trim()
+        if (!contents.isNullOrBlank()) {
+            onQrScannedCallback?.invoke(contents)
+        }
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchQrScanner()
+        } else {
+            showSnackbar("Se requiere permiso de cámara para leer el código QR.", isError = true)
+        }
+    }
+
+    private fun launchQrScanner() {
+        val options = ScanOptions().apply {
+            setCaptureActivity(QrScannerActivity::class.java)
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Apunte al código QR generado en el portal web")
+            setBeepEnabled(true)
+            setOrientationLocked(true)
+        }
+        qrScanLauncher.launch(options)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -244,38 +277,159 @@ class MainActivity : AppCompatActivity() {
         dialogBinding.etServerUrl.setText(
             currentConfig.serverUrl.ifBlank { AppBrandDefaults.defaultServerUrl }
         )
-        dialogBinding.etApiKey.setText(
-            currentConfig.apiKey.ifBlank { BuildConfig.DEFAULT_API_KEY }
-        )
         dialogBinding.etInterval.setText(currentConfig.syncIntervalMinutes.toString())
 
-        fun updateDiagnosticCard() {
-            val latest = getConfigUseCase.execute()
-            if (configRepo.isEnrolled()) {
-                dialogBinding.tvDiagStatus.text = "ESTADO: ENROLADO (Activo)"
-                dialogBinding.tvDiagStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
-            } else {
-                dialogBinding.tvDiagStatus.text = "ESTADO: NO ENROLADO"
-                dialogBinding.tvDiagStatus.setTextColor(ContextCompat.getColor(this, R.color.status_warning))
-            }
+        var isAdvancedExpanded = false
+        var isRenewExpanded = false
 
-            dialogBinding.tvDiagAuthMode.text = when {
-                latest.usesIndividualToken -> "Credencial: Token Individual (${latest.tokenPrefix ?: "dtv1..."})"
-                latest.apiKey.isNotBlank() -> "Credencial: API Key Manual"
-                else -> "Credencial: Sin configurar"
-            }
+        fun showInlineFeedback(message: String, isError: Boolean = false) {
+            dialogBinding.tvAdminFeedback.visibility = View.VISIBLE
+            dialogBinding.tvAdminFeedback.text = message
+            val colorRes = if (isError) R.color.status_error else R.color.admin_text_secondary
+            dialogBinding.tvAdminFeedback.setTextColor(ContextCompat.getColor(this, colorRes))
+        }
 
-            val coords = configRepo.getLastKnownCoordinates()
-            if (coords != null) {
-                dialogBinding.tvDiagCoords.text = String.format(Locale.US, "Coordenadas: %.5f, %.5f", coords.first, coords.second)
+        fun updateServerUrlToggleUi() {
+            dialogBinding.tilServerUrl.visibility = if (isAdvancedExpanded) View.VISIBLE else View.GONE
+            dialogBinding.btnToggleAdvanced.text = if (isAdvancedExpanded) {
+                "▾ Opciones avanzadas (URL del servidor)"
             } else {
-                dialogBinding.tvDiagCoords.text = "Coordenadas: Aún sin registrar"
+                "▸ Opciones avanzadas (URL del servidor)"
             }
         }
 
-        updateDiagnosticCard()
+        fun updateAdminDialogState() {
+            val latest = getConfigUseCase.execute()
+            val enrolled = configRepo.isEnrolled()
 
-        // Botón de Sincronización Manual dentro del panel técnico
+            if (enrolled) {
+                dialogBinding.cardUnenrolledBanner.visibility = View.GONE
+                dialogBinding.cardDiagnosticEnrolled.visibility = View.VISIBLE
+                dialogBinding.tvDiagStatus.text = "● ENROLADO (Activo)"
+                dialogBinding.tvDiagStatus.setTextColor(ContextCompat.getColor(this, R.color.status_ok))
+                dialogBinding.tvDiagPlaca.text = latest.placa.ifBlank { "SIN PLACA" }
+                dialogBinding.tvDiagAuthMode.text = when {
+                    latest.usesIndividualToken -> "Credencial: Token activo"
+                    latest.apiKey.isNotBlank() -> "Credencial: Clave configurada"
+                    else -> "Credencial: Sin configurar"
+                }
+
+                val coords = configRepo.getLastKnownCoordinates()
+                dialogBinding.tvDiagCoords.text = if (coords != null) {
+                    String.format(Locale.US, "Coordenadas: %.5f, %.5f", coords.first, coords.second)
+                } else {
+                    "Coordenadas: Aún sin registrar"
+                }
+
+                dialogBinding.layoutEnrollmentSection.visibility = if (isRenewExpanded) View.VISIBLE else View.GONE
+                dialogBinding.btnRedeemTicket.visibility = if (isRenewExpanded) View.VISIBLE else View.GONE
+                dialogBinding.btnRedeemTicket.text = "Canjear Nuevo Ticket"
+                dialogBinding.btnSaveConfig.visibility = if (isRenewExpanded) View.GONE else View.VISIBLE
+                dialogBinding.btnToggleRenewTicket.visibility = View.VISIBLE
+                dialogBinding.btnToggleRenewTicket.text = if (isRenewExpanded) {
+                    "Cancelar renovación de ticket"
+                } else {
+                    "Renovar vínculo con nuevo Ticket"
+                }
+                dialogBinding.dividerEnrolledFooter.visibility = View.VISIBLE
+                dialogBinding.btnUnenroll.visibility = View.VISIBLE
+            } else {
+                dialogBinding.cardUnenrolledBanner.visibility = View.VISIBLE
+                dialogBinding.cardDiagnosticEnrolled.visibility = View.GONE
+                dialogBinding.layoutEnrollmentSection.visibility = View.VISIBLE
+                dialogBinding.btnRedeemTicket.visibility = View.VISIBLE
+                dialogBinding.btnRedeemTicket.text = "Vincular Dispositivo"
+                dialogBinding.btnSaveConfig.visibility = View.GONE
+                dialogBinding.btnToggleRenewTicket.visibility = View.GONE
+                dialogBinding.dividerEnrolledFooter.visibility = View.GONE
+                dialogBinding.btnUnenroll.visibility = View.GONE
+            }
+            updateServerUrlToggleUi()
+        }
+
+        updateAdminDialogState()
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogBinding.root)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.setOnDismissListener {
+            onQrScannedCallback = null
+        }
+
+        fun applyTicketPayload(rawInput: String, successFeedback: String) {
+            val parsed = EnrollWithTicketUseCase.parseTicketOrQr(rawInput)
+            val cleanCode = parsed.enrollmentCode.trim()
+            if (cleanCode.isBlank()) {
+                dialogBinding.etEnrollmentCode.error = "No se encontró un código ENR válido."
+                showInlineFeedback("El contenido no contiene un código ENR válido.", isError = true)
+                return
+            }
+
+            dialogBinding.etEnrollmentCode.setText(cleanCode)
+            dialogBinding.etEnrollmentCode.error = null
+            parsed.placa?.takeIf { it.isNotBlank() }?.let { qrPlaca ->
+                dialogBinding.etPlaca.setText(qrPlaca.trim().uppercase(Locale.ROOT))
+                dialogBinding.etPlaca.error = null
+            }
+            parsed.serverUrl?.takeIf { it.isNotBlank() }?.let { qrUrl ->
+                dialogBinding.etServerUrl.setText(qrUrl.trim())
+                dialogBinding.etServerUrl.error = null
+            }
+            showInlineFeedback(successFeedback)
+        }
+
+        onQrScannedCallback = { scanned ->
+            applyTicketPayload(
+                rawInput = scanned,
+                successFeedback = "QR leído correctamente. Pulse '${dialogBinding.btnRedeemTicket.text}' para continuar."
+            )
+        }
+
+        dialogBinding.btnCloseAdminDialog.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        dialogBinding.btnToggleAdvanced.setOnClickListener {
+            isAdvancedExpanded = !isAdvancedExpanded
+            updateServerUrlToggleUi()
+        }
+
+        dialogBinding.btnToggleRenewTicket.setOnClickListener {
+            isRenewExpanded = !isRenewExpanded
+            dialogBinding.tvAdminFeedback.visibility = View.GONE
+            updateAdminDialogState()
+        }
+
+        dialogBinding.btnScanQr.setOnClickListener {
+            val hasCamera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+            if (hasCamera) {
+                launchQrScanner()
+            } else {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+        }
+
+        dialogBinding.btnPasteTicket.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val pasted = clipboard?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(this)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
+
+            if (pasted.isBlank()) {
+                showInlineFeedback("El portapapeles está vacío.", isError = true)
+                return@setOnClickListener
+            }
+
+            applyTicketPayload(pasted, "Código pegado desde el portapapeles.")
+        }
+
+        // Botón de Sincronización Manual dentro de la tarjeta de diagnóstico
         dialogBinding.btnDiagSync.setOnClickListener {
             dialogBinding.tvDiagLastHeartbeat.text = "Enviando latido..."
             lifecycleScope.launch(Dispatchers.IO) {
@@ -285,7 +439,7 @@ class MainActivity : AppCompatActivity() {
                         is HeartbeatResult.Success -> {
                             val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
                             dialogBinding.tvDiagLastHeartbeat.text = "Último latido: ${sdf.format(Date())} (Exitoso)"
-                            updateDiagnosticCard()
+                            updateAdminDialogState()
                             showSnackbar("✅ Latido recibido por el servidor exitosamente.")
                         }
                         is HeartbeatResult.Skipped -> {
@@ -301,14 +455,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val dialog = AlertDialog.Builder(this)
-            .setView(dialogBinding.root)
-            .setPositiveButton("Guardar y Enrolar", null)
-            .setNeutralButton("Desenrolar", null)
-            .setNegativeButton("Cerrar", null)
-            .create()
-
-        // Botón Canjear Ticket de 1 solo uso por Token Individual (ADR-010)
+        // Botón Principal de Ticket: Vincular Dispositivo / Canjear Nuevo Ticket (ADR-010)
         dialogBinding.btnRedeemTicket.setOnClickListener {
             val rawTicket = dialogBinding.etEnrollmentCode.text.toString().trim()
             val placaInput = dialogBinding.etPlaca.text.toString().trim()
@@ -317,8 +464,11 @@ class MainActivity : AppCompatActivity() {
                 ?: DeviceConfig.DEFAULT_INTERVAL_MINUTES
             val fingerprint = "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})".trim()
 
+            dialogBinding.etEnrollmentCode.error = null
+            dialogBinding.etPlaca.error = null
+            dialogBinding.etServerUrl.error = null
             dialogBinding.btnRedeemTicket.isEnabled = false
-            dialogBinding.tvDiagLastHeartbeat.text = "Canjeando ticket de enrolamiento..."
+            showInlineFeedback("Validando ticket con el servidor...")
 
             lifecycleScope.launch(Dispatchers.IO) {
                 val result = enrollWithTicketUseCase.execute(
@@ -335,11 +485,11 @@ class MainActivity : AppCompatActivity() {
                         is EnrollWithTicketUseCase.Result.Success -> {
                             dialogBinding.etPlaca.setText(result.config.placa)
                             dialogBinding.etServerUrl.setText(result.config.serverUrl)
-                            dialogBinding.etApiKey.setText(result.config.apiKey)
                             dialogBinding.etEnrollmentCode.setText("")
+                            isRenewExpanded = false
                             workScheduler.schedulePeriodicTelemetry(result.config.syncIntervalMinutes)
-                            updateDiagnosticCard()
-                            showSnackbar("✅ Token individual emitido y equipo enrolado.")
+                            updateAdminDialogState()
+                            showSnackbar("✅ Dispositivo vinculado exitosamente.")
                             dialog.dismiss()
                             checkAllPermissions()
                         }
@@ -347,24 +497,30 @@ class MainActivity : AppCompatActivity() {
                             when (result.field) {
                                 "enrollmentCode" -> dialogBinding.etEnrollmentCode.error = result.message
                                 "placa" -> dialogBinding.etPlaca.error = result.message
-                                "serverUrl" -> dialogBinding.etServerUrl.error = result.message
+                                "serverUrl" -> {
+                                    isAdvancedExpanded = true
+                                    updateServerUrlToggleUi()
+                                    dialogBinding.etServerUrl.error = result.message
+                                }
                             }
-                            dialogBinding.tvDiagLastHeartbeat.text = result.message
+                            showInlineFeedback(result.message, isError = true)
                         }
                         is EnrollWithTicketUseCase.Result.ServerRejected -> {
-                            dialogBinding.tvDiagLastHeartbeat.text = "Rechazado: ${result.message}"
+                            showInlineFeedback(result.message, isError = true)
                             showSnackbar("⛔ ${result.message}", isError = true)
                         }
                         is EnrollWithTicketUseCase.Result.RateLimited -> {
                             val msg = "Bloqueo temporal del servidor. Espere ${result.retryAfterSeconds}s."
-                            dialogBinding.tvDiagLastHeartbeat.text = msg
+                            showInlineFeedback(msg, isError = true)
                             showSnackbar("🛑 $msg", isError = true)
                         }
                         is EnrollWithTicketUseCase.Result.NetworkError -> {
-                            dialogBinding.tvDiagLastHeartbeat.text = "Sin conexión: ${result.reason}"
+                            val msg = "Sin conexión: ${result.reason}"
+                            showInlineFeedback(msg, isError = true)
                             showSnackbar("⚠️ ${result.reason}", isError = true)
                         }
                         is EnrollWithTicketUseCase.Result.StorageError -> {
+                            showInlineFeedback(result.message, isError = true)
                             showSnackbar(result.message, isError = true)
                         }
                     }
@@ -372,52 +528,56 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val placa = dialogBinding.etPlaca.text.toString().trim()
-                val serverUrl = dialogBinding.etServerUrl.text.toString().trim()
-                val apiKey = dialogBinding.etApiKey.text.toString().trim()
-                val interval = dialogBinding.etInterval.text.toString().toIntOrNull() ?: DeviceConfig.DEFAULT_INTERVAL_MINUTES
+        // Guardar cambios de intervalo o URL manteniendo intacta la credencial activa
+        dialogBinding.btnSaveConfig.setOnClickListener {
+            val latest = getConfigUseCase.execute()
+            val serverUrl = dialogBinding.etServerUrl.text.toString().trim()
+            val interval = dialogBinding.etInterval.text.toString().toIntOrNull()
+                ?: DeviceConfig.DEFAULT_INTERVAL_MINUTES
 
-                when (val result = saveConfigUseCase.execute(
-                    placa = placa,
-                    serverUrl = serverUrl,
-                    apiKey = apiKey,
-                    intervalMinutes = interval,
-                    requireHttps = BuildConfig.REQUIRE_HTTPS
-                )) {
-                    is SaveDeviceConfigUseCase.Result.Success -> {
-                        workScheduler.schedulePeriodicTelemetry(interval)
-                        showSnackbar("✅ Dispositivo enrolado exitosamente.")
-                        dialog.dismiss()
-                        checkAllPermissions()
+            dialogBinding.etServerUrl.error = null
+            when (val result = saveConfigUseCase.execute(
+                placa = latest.placa,
+                serverUrl = serverUrl,
+                apiKey = latest.apiKey,
+                intervalMinutes = interval,
+                requireHttps = BuildConfig.REQUIRE_HTTPS,
+                tokenPrefix = latest.tokenPrefix
+            )) {
+                is SaveDeviceConfigUseCase.Result.Success -> {
+                    workScheduler.schedulePeriodicTelemetry(interval)
+                    showSnackbar("✅ Configuración actualizada exitosamente.")
+                    dialog.dismiss()
+                    checkAllPermissions()
+                }
+                is SaveDeviceConfigUseCase.Result.ValidationError -> {
+                    if (result.field == "serverUrl") {
+                        isAdvancedExpanded = true
+                        updateServerUrlToggleUi()
+                        dialogBinding.etServerUrl.error = result.message
                     }
-                    is SaveDeviceConfigUseCase.Result.ValidationError -> {
-                        when (result.field) {
-                            "placa" -> dialogBinding.etPlaca.error = result.message
-                            "serverUrl" -> dialogBinding.etServerUrl.error = result.message
-                            "apiKey" -> dialogBinding.etApiKey.error = result.message
-                        }
-                    }
-                    is SaveDeviceConfigUseCase.Result.StorageError -> {
-                        showSnackbar("Error al guardar la configuración cifrada: ${result.message}", isError = true)
-                    }
+                    showInlineFeedback(result.message, isError = true)
+                }
+                is SaveDeviceConfigUseCase.Result.StorageError -> {
+                    showInlineFeedback(result.message, isError = true)
+                    showSnackbar("Error al guardar la configuración cifrada: ${result.message}", isError = true)
                 }
             }
+        }
 
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                AlertDialog.Builder(this)
-                    .setTitle("Confirmar Desenrolamiento")
-                    .setMessage("¿Desea eliminar las credenciales y desvincular este dispositivo?")
-                    .setPositiveButton("Sí, Desenrolar") { _, _ ->
-                        configRepo.clearConfig()
-                        workScheduler.cancelAllTelemetry()
-                        showSnackbar("Dispositivo desenrolado correctamente.")
-                        dialog.dismiss()
-                    }
-                    .setNegativeButton("Cancelar", null)
-                    .show()
-            }
+        // Desvincular dispositivo con confirmación
+        dialogBinding.btnUnenroll.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Confirmar Desvinculación")
+                .setMessage("¿Desea eliminar las credenciales y desvincular este dispositivo?")
+                .setPositiveButton("Sí, Desvincular") { _, _ ->
+                    configRepo.clearConfig()
+                    workScheduler.cancelAllTelemetry()
+                    showSnackbar("Dispositivo desvinculado correctamente.")
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
         }
 
         dialog.show()
