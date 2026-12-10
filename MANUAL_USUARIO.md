@@ -161,12 +161,13 @@ Antes de entregar el teléfono o terminal POS al usuario final:
 
 ---
 
-## 🔑 5. Gestión y Jerarquía de Contraseñas
+## 🔑 5. Gestión y Jerarquía de Contraseñas (Autoridad Única Online)
 
 | Escenario | Clave a Utilizar | Dónde se Administra | Comportamiento |
 | :--- | :--- | :--- | :--- |
-| **🌐 En Línea (Con Red / Servidor)** | **`FLM#Admin2029`** *(o la configurada)* | Portal Web (`Catálogos -> Telemetría`) o `.env` | La app consulta al servidor en tiempo real. Si cambias la contraseña en la web, aplica de inmediato para todas las terminales del país. |
-| **📴 Fuera de Línea (Sin Internet / Bodega)** | **`FLM#Admin2026`** | Embebida con Hash SHA-256 + Salt seguro | Funciona de manera autónoma en hardware sin requerir red. Garantiza que el técnico de TI jamás quede bloqueado. |
+| **🆕 Equipo Nuevo (Sin Vincular)** | Clave local de aprovisionamiento (`FLM#Admin2026` o la definida en `secrets.properties`) | Hash SHA-256 + Salt embebido al compilar | Habilita abrir la cámara para leer el QR oficial emitido desde Keycloak (`telemetry:enroll`). |
+| **🌐 Equipo Enrolado Con Red** | **Únicamente clave del Portal Web** (ej. `FLM#Admin2029`) | Portal Web (`Catálogos -> Telemetría`) | La app valida contra `inventory-node` sin bypass local: rotación inmediata en toda la flota con **control total** (editar, renovar o desvincular). |
+| **📴 Equipo Enrolado Sin Red** | Clave de respaldo local (`FLM#Admin2026` / `secrets.properties`) | Hash SHA-256 + Salt local | Abre el panel únicamente en **Modo Diagnóstico (Solo Lectura)**: permite ver coordenadas, estado y probar latido, bloqueando cambios o desvinculación para evitar sabotaje en Modo Avión. |
 
 ---
 

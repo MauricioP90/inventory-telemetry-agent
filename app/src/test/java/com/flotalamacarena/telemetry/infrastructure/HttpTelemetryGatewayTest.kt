@@ -54,13 +54,14 @@ class HttpTelemetryGatewayTest {
     }
 
     @Test
-    fun `buildHeartbeatFieldMap debe incluir diagnostico opcional cuando esta presente`() {
+    fun `buildHeartbeatJsonString debe serializar diagnostico opcional y escapar comillas`() {
         val heartbeat = TelemetryHeartbeat(
             placa = "POS-CS30-02",
             latitud = 4.1420,
             longitud = -73.6266,
             ipAddress = "10.0.0.12",
             isMock = false,
+            tamperingAlert = "TEST\"QUOTE",
             precisionMetros = 18.5f,
             gpsProveedor = "fused",
             bateriaNivel = 76,
@@ -68,14 +69,15 @@ class HttpTelemetryGatewayTest {
             redTipo = "WIFI"
         )
 
-        val fields = HttpTelemetryGateway.buildHeartbeatFieldMap(heartbeat)
-        assertEquals("POS-CS30-02", fields["placa"])
-        assertEquals(false, fields["isMock"])
-        assertEquals(18.5f, fields["precisionMetros"])
-        assertEquals("fused", fields["gpsProveedor"])
-        assertEquals(76, fields["bateriaNivel"])
-        assertEquals(false, fields["bateriaCargando"])
-        assertEquals("WIFI", fields["redTipo"])
+        val json = HttpTelemetryGateway.buildHeartbeatJsonString(heartbeat)
+        assertTrue(json.contains("\"placa\":\"POS-CS30-02\""))
+        assertTrue(json.contains("\"isMock\":false"))
+        assertTrue(json.contains("\"tamperingAlert\":\"TEST\\\"QUOTE\""))
+        assertTrue(json.contains("\"precisionMetros\":18.5"))
+        assertTrue(json.contains("\"gpsProveedor\":\"fused\""))
+        assertTrue(json.contains("\"bateriaNivel\":76"))
+        assertTrue(json.contains("\"bateriaCargando\":false"))
+        assertTrue(json.contains("\"redTipo\":\"WIFI\""))
     }
 
     @Test

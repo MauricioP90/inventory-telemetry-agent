@@ -1,5 +1,6 @@
 package com.flotalamacarena.telemetry.application.usecases
 
+import com.flotalamacarena.telemetry.application.validation.ServerUrlValidator
 import com.flotalamacarena.telemetry.domain.models.DeviceConfig
 import com.flotalamacarena.telemetry.domain.ports.ConfigRepository
 
@@ -28,16 +29,11 @@ class SaveDeviceConfigUseCase(
             return Result.ValidationError("placa", "La placa o serial del equipo no puede estar vacía.")
         }
 
-        val cleanServerUrl = serverUrl.trim().removeSuffix("/")
-        if (requireHttps) {
-            if (!cleanServerUrl.startsWith("https://")) {
-                return Result.ValidationError(
-                    "serverUrl",
-                    "En producción la URL del servidor debe comenzar con https://"
-                )
+        val cleanServerUrl = when (val urlCheck = ServerUrlValidator.validate(serverUrl, requireHttps)) {
+            is ServerUrlValidator.ValidationResult.Valid -> urlCheck.normalizedUrl
+            is ServerUrlValidator.ValidationResult.Invalid -> {
+                return Result.ValidationError("serverUrl", urlCheck.message)
             }
-        } else if (!cleanServerUrl.startsWith("http://") && !cleanServerUrl.startsWith("https://")) {
-            return Result.ValidationError("serverUrl", "La URL del servidor debe comenzar con http:// o https://")
         }
 
         val cleanApiKey = apiKey.trim()

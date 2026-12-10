@@ -31,8 +31,7 @@ class BootReceiver : BroadcastReceiver() {
             val configRepo = SecureConfigRepository(
                 context = context.applicationContext,
                 defaultServerUrl = AppBrandDefaults.defaultServerUrl,
-                prefsName = BuildConfig.PREFS_NAME,
-                fallbackPrefsName = BuildConfig.FALLBACK_PREFS_NAME
+                prefsName = BuildConfig.PREFS_NAME
             )
 
             if (configRepo.isEnrolled()) {

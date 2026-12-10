@@ -1,6 +1,7 @@
 package com.flotalamacarena.telemetry.infrastructure.network
 
 import android.util.Log
+import com.flotalamacarena.telemetry.BuildConfig
 import com.flotalamacarena.telemetry.domain.models.AdminAuthResult
 import com.flotalamacarena.telemetry.domain.models.EnrollmentTicketResult
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
@@ -32,8 +33,7 @@ class HttpTelemetryGateway(
     ): HeartbeatResult = withContext(Dispatchers.IO) {
         val endpoint = buildEndpoint(serverUrl)
 
-        val payloadFields = buildHeartbeatFieldMap(heartbeat)
-        val jsonBody = JSONObject(payloadFields).toString()
+        val jsonBody = buildHeartbeatJsonString(heartbeat)
 
         val mediaType = "application/json; charset=utf-8".toMediaType()
         val requestBody = jsonBody.toRequestBody(mediaType)
@@ -51,7 +51,11 @@ class HttpTelemetryGateway(
                 val statusCode = response.code
 
                 if (response.isSuccessful) {
-                    Log.i(TAG, "✅ Latido enviado exitosamente ($statusCode): $responseBody")
+                    if (BuildConfig.DEBUG) {
+                        Log.i(TAG, "✅ Latido enviado exitosamente ($statusCode): $responseBody")
+                    } else {
+                        Log.i(TAG, "✅ Latido enviado exitosamente ($statusCode).")
+                    }
                     HeartbeatResult.Success(
                         message = "Latido recibido correctamente por el servidor ($statusCode).",
                         statusCode = statusCode,
@@ -59,7 +63,7 @@ class HttpTelemetryGateway(
                     )
                 } else if (statusCode == 401 || statusCode == 403) {
                     val authError = "Token de dispositivo inválido, revocado o sin permiso para esta placa (HTTP $statusCode)."
-                    Log.w(TAG, "⛔ $authError $responseBody")
+                    Log.w(TAG, if (BuildConfig.DEBUG) "⛔ $authError $responseBody" else "⛔ $authError")
                     HeartbeatResult.Error(
                         reason = authError,
                         statusCode = statusCode,
@@ -67,7 +71,8 @@ class HttpTelemetryGateway(
                         isNetworkError = false
                     )
                 } else {
-                    val errorMessage = "El servidor rechazó el latido con código HTTP $statusCode: $responseBody"
+                    val safeBody = extractJsonMessage(responseBody) ?: "HTTP $statusCode"
+                    val errorMessage = "El servidor rechazó el latido con código HTTP $statusCode: $safeBody"
                     Log.w(TAG, "⚠️ $errorMessage")
                     HeartbeatResult.Error(
                         reason = errorMessage,
@@ -301,19 +306,54 @@ class HttpTelemetryGateway(
         private val PLACA_JSON_REGEX = Regex(""""placa"\s*:\s*"([^"]+)"""")
         private val ISSUED_AT_JSON_REGEX = Regex(""""issuedAt"\s*:\s*"([^"]+)"""")
 
-        internal fun buildHeartbeatFieldMap(heartbeat: TelemetryHeartbeat): Map<String, Any> {
-            return buildMap {
-                put("placa", heartbeat.placa)
-                put("latitud", heartbeat.latitud)
-                put("longitud", heartbeat.longitud)
-                put("ipAddress", heartbeat.ipAddress)
-                put("isMock", heartbeat.isMock)
-                heartbeat.tamperingAlert?.let { put("tamperingAlert", it) }
-                heartbeat.precisionMetros?.let { put("precisionMetros", it) }
-                heartbeat.gpsProveedor?.let { put("gpsProveedor", it) }
-                heartbeat.bateriaNivel?.let { put("bateriaNivel", it) }
-                heartbeat.bateriaCargando?.let { put("bateriaCargando", it) }
-                heartbeat.redTipo?.let { put("redTipo", it) }
+        internal fun buildHeartbeatJsonString(heartbeat: TelemetryHeartbeat): String {
+            return buildString {
+                append("{")
+                append("\"placa\":\"").append(escapeJsonString(heartbeat.placa)).append("\",")
+                append("\"latitud\":").append(heartbeat.latitud).append(",")
+                append("\"longitud\":").append(heartbeat.longitud).append(",")
+                append("\"ipAddress\":\"").append(escapeJsonString(heartbeat.ipAddress)).append("\",")
+                append("\"isMock\":").append(heartbeat.isMock)
+                heartbeat.tamperingAlert?.let {
+                    append(",\"tamperingAlert\":\"").append(escapeJsonString(it)).append("\"")
+                }
+                heartbeat.precisionMetros?.let {
+                    append(",\"precisionMetros\":").append(it)
+                }
+                heartbeat.gpsProveedor?.let {
+                    append(",\"gpsProveedor\":\"").append(escapeJsonString(it)).append("\"")
+                }
+                heartbeat.bateriaNivel?.let {
+                    append(",\"bateriaNivel\":").append(it)
+                }
+                heartbeat.bateriaCargando?.let {
+                    append(",\"bateriaCargando\":").append(it)
+                }
+                heartbeat.redTipo?.let {
+                    append(",\"redTipo\":\"").append(escapeJsonString(it)).append("\"")
+                }
+                append("}")
+            }
+        }
+
+        private fun escapeJsonString(value: String): String {
+            return buildString(value.length) {
+                for (ch in value) {
+                    when (ch) {
+                        '\\' -> append("\\\\")
+                        '"' -> append("\\\"")
+                        '\b' -> append("\\b")
+                        '\u000C' -> append("\\f")
+                        '\n' -> append("\\n")
+                        '\r' -> append("\\r")
+                        '\t' -> append("\\t")
+                        else -> if (ch < ' ') {
+                            append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                        } else {
+                            append(ch)
+                        }
+                    }
+                }
             }
         }
 

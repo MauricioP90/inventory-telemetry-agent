@@ -2,6 +2,7 @@ package com.flotalamacarena.telemetry.infrastructure.storage
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -9,48 +10,58 @@ import com.flotalamacarena.telemetry.domain.models.DeviceConfig
 import com.flotalamacarena.telemetry.domain.ports.ConfigRepository
 
 /**
- * Implementación de ConfigRepository que almacena de forma segura las credenciales
- * (Placa, URL del Servidor, API Key) en hardware utilizando EncryptedSharedPreferences.
- * Cuenta con fallback resiliente para terminales POS con AOSP puro donde el Keystore
- * pueda presentar limitaciones de proveedor.
+ * Implementación de ConfigRepository cifrada en hardware mediante Android Keystore (AES-256).
+ * Política Fail-Closed: nunca degrada a almacenamiento en texto plano si Keystore no está disponible.
  */
 class SecureConfigRepository(
     private val context: Context,
     private val defaultServerUrl: String = DeviceConfig.DEFAULT_SERVER_URL,
-    private val prefsName: String = ENCRYPTED_PREFS_NAME,
-    private val fallbackPrefsName: String = FALLBACK_PREFS_NAME
+    private val prefsName: String = ENCRYPTED_PREFS_NAME
 ) : ConfigRepository {
 
-    private val prefs: SharedPreferences by lazy {
+    private val prefs: SharedPreferences? by lazy {
         initPreferences()
     }
 
-    private fun initPreferences(): SharedPreferences {
-        return try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
+    private fun createEncryptedPrefs(): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
 
-            EncryptedSharedPreferences.create(
-                context,
-                prefsName,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+        return EncryptedSharedPreferences.create(
+            context,
+            prefsName,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private fun initPreferences(): SharedPreferences? {
+        return try {
+            createEncryptedPrefs()
         } catch (e: Exception) {
-            Log.w(TAG, "Keystore no disponible o error al iniciar EncryptedSharedPreferences. Usando almacenamiento privado de respaldo: ${e.message}")
-            context.getSharedPreferences(fallbackPrefsName, Context.MODE_PRIVATE)
+            Log.w(TAG, "Error abriendo EncryptedSharedPreferences (${e.javaClass.simpleName}). Regenerando almacén cifrado...")
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    context.deleteSharedPreferences(prefsName)
+                }
+                createEncryptedPrefs()
+            } catch (fatal: Exception) {
+                Log.e(TAG, "Almacenamiento cifrado inaccesible (Fail-Closed): ${fatal.javaClass.simpleName}")
+                null
+            }
         }
     }
 
     override fun getConfig(): DeviceConfig {
-        val placa = prefs.getString(KEY_PLACA, "") ?: ""
-        val serverUrl = prefs.getString(KEY_SERVER_URL, defaultServerUrl) ?: defaultServerUrl
-        val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
-        val interval = prefs.getInt(KEY_INTERVAL, DeviceConfig.DEFAULT_INTERVAL_MINUTES)
-        val isEnrolled = prefs.getBoolean(KEY_IS_ENROLLED, false)
-        val tokenPrefix = prefs.getString(KEY_TOKEN_PREFIX, null)
+        val store = prefs ?: return DeviceConfig(serverUrl = defaultServerUrl)
+        val placa = store.getString(KEY_PLACA, "") ?: ""
+        val serverUrl = store.getString(KEY_SERVER_URL, defaultServerUrl) ?: defaultServerUrl
+        val apiKey = store.getString(KEY_API_KEY, "") ?: ""
+        val interval = store.getInt(KEY_INTERVAL, DeviceConfig.DEFAULT_INTERVAL_MINUTES)
+        val isEnrolled = store.getBoolean(KEY_IS_ENROLLED, false)
+        val tokenPrefix = store.getString(KEY_TOKEN_PREFIX, null)
 
         return DeviceConfig(
             placa = placa,
@@ -63,8 +74,9 @@ class SecureConfigRepository(
     }
 
     override fun saveConfig(config: DeviceConfig): Boolean {
+        val store = prefs ?: return false
         return try {
-            val editor = prefs.edit()
+            val editor = store.edit()
                 .putString(KEY_PLACA, config.placa)
                 .putString(KEY_SERVER_URL, config.serverUrl)
                 .putString(KEY_API_KEY, config.apiKey)
@@ -81,30 +93,33 @@ class SecureConfigRepository(
             editor.apply()
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Error al guardar configuración cifrada: ${e.message}", e)
+            Log.e(TAG, "Error al guardar configuración cifrada: ${e.javaClass.simpleName}")
             false
         }
     }
 
     override fun isEnrolled(): Boolean {
-        val enrolled = prefs.getBoolean(KEY_IS_ENROLLED, false)
-        val placa = prefs.getString(KEY_PLACA, "") ?: ""
-        val apiKey = prefs.getString(KEY_API_KEY, "") ?: ""
+        val store = prefs ?: return false
+        val enrolled = store.getBoolean(KEY_IS_ENROLLED, false)
+        val placa = store.getString(KEY_PLACA, "") ?: ""
+        val apiKey = store.getString(KEY_API_KEY, "") ?: ""
         return enrolled && placa.isNotBlank() && apiKey.isNotBlank()
     }
 
     override fun clearConfig(): Boolean {
+        val store = prefs ?: return false
         return try {
-            prefs.edit().clear().apply()
+            store.edit().clear().apply()
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Error al limpiar la configuración: ${e.message}", e)
+            Log.e(TAG, "Error al limpiar configuración cifrada: ${e.javaClass.simpleName}")
             false
         }
     }
 
     override fun saveLastKnownLocation(lat: Double, lng: Double, timestamp: Long) {
-        prefs.edit()
+        val store = prefs ?: return
+        store.edit()
             .putString(KEY_LAST_LAT, lat.toString())
             .putString(KEY_LAST_LNG, lng.toString())
             .putLong(KEY_LAST_TIME, timestamp)
@@ -112,8 +127,9 @@ class SecureConfigRepository(
     }
 
     override fun getLastKnownCoordinates(): Pair<Double, Double>? {
-        val latStr = prefs.getString(KEY_LAST_LAT, null)
-        val lngStr = prefs.getString(KEY_LAST_LNG, null)
+        val store = prefs ?: return null
+        val latStr = store.getString(KEY_LAST_LAT, null)
+        val lngStr = store.getString(KEY_LAST_LNG, null)
         if (latStr != null && lngStr != null) {
             val lat = latStr.toDoubleOrNull()
             val lng = lngStr.toDoubleOrNull()
@@ -127,7 +143,6 @@ class SecureConfigRepository(
     companion object {
         private const val TAG = "SecureConfigRepo"
         private const val ENCRYPTED_PREFS_NAME = "macarena_telemetry_secure_prefs"
-        private const val FALLBACK_PREFS_NAME = "macarena_telemetry_fallback_prefs"
 
         private const val KEY_PLACA = "pref_device_placa"
         private const val KEY_SERVER_URL = "pref_server_url"

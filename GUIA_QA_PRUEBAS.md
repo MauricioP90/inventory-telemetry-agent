@@ -1,174 +1,104 @@
-# 📋 Guía de Uso, Instalación y Pruebas de QA — Agente de Telemetría Móvil
-**Flota La Macarena S.A. — Ecosistema de Monitoreo de Activos y Geocercas**
+# 📋 Guía de Uso, Instalación y Matriz QA Viva — Agente de Telemetría Móvil
+**Ecosistema de Monitoreo de Activos y Geocercas — Nivelado a Estándar Corporativo (Fase 5.18)**
 
-Esta guía está diseñada para el **Equipo de QA, Administradores de TI e Interesados (Stakeholders)**. Describe paso a paso cómo instalar, configurar, validar y certificar el Agente Móvil de Telemetría tanto en terminales POS (**Ciontek CS30**, **Topwise T6D**) como en smartphones corporativos (**Android 11 a Android 17**).
-
----
-
-## 🎯 1. Resumen Ejecutivo y Propósito del Agente
-
-El **Agente de Telemetría** es un servicio corporativo ultra-ligero (< 3.5 MB de tamaño, < 25 MB de consumo de RAM) que opera de forma autónoma y silenciosa en los dispositivos de taquilla y venta.
-* **Misión**: Transmitir periódicamente al backend central (`inventory-node`) la ubicación satelital/red y la dirección IP del activo para verificar el cumplimiento de su **Geocerca Autorizada**.
-* **Protección contra Fraude**: Si un activo sale de su agencia asignada o se intenta falsificar la ubicación (*Mock GPS*), el sistema dispara alertas automáticas por **WhatsApp (Wasapi)** y **Correo Electrónico**.
+Esta guía describe cómo instalar, operar, diagnosticar y certificar en QA el Agente Móvil de Telemetría tanto en terminales POS (**Ciontek CS30**, **Topwise T6D**) como en smartphones corporativos (**Android 10 a Android 17**), en sus variantes **`flm`** (*Servicios FLM*) y **`generic`** (*White-Label*).
 
 ---
 
-## 📲 2. Métodos de Instalación del Archivo `.apk`
+## 🎯 1. Resumen Ejecutivo y Seguridad por Defecto
 
-Se generan dos variantes del instalador:
-* `app-debug.apk`: Para pruebas de laboratorio y desarrollo (permite servidores locales `http://192.168.x.x`).
-* `app-release.apk`: Para despliegue final en producción (forzado a HTTPS).
-
-### Método A: Instalación por Cable USB con ADB (Recomendado para QA)
-1. Conecta el dispositivo al computador mediante cable USB.
-2. Asegúrate de tener habilitada la **Depuración por USB**:
-   * *Ajustes* -> *Acerca del teléfono* -> Toca 7 veces consecutivas sobre *Número de compilación*.
-   * *Ajustes* -> *Sistema / Opciones de Desarrollador* -> Activa **Depuración por USB**.
-3. Abre una terminal y verifica el enganche:
-   ```bash
-   adb devices
-   ```
-4. Instala el APK reemplazando versiones previas sin perder datos:
-   ```bash
-   adb install -r app-debug.apk
-   ```
-
-### Método B: Instalación Directa en el Dispositivo (Sin Computador)
-1. Envía el archivo `app-debug.apk` al dispositivo vía WhatsApp Web, Telegram, correo o memoria USB.
-2. Abre el explorador de archivos del celular o terminal POS y toca el archivo.
-3. Si el sistema solicita permiso para *"Instalar aplicaciones de fuentes desconocidas"*, concédelo y presiona **Instalar**.
+El **Agente de Telemetría** es una aplicación nativa Kotlin ultra-ligera (~3.6 MB `generic` / ~3.9 MB `flm` en `release` R8, `< 25 MB` RAM) que opera en segundo plano mediante `WorkManager`.
+* **Misión**: Reportar periódicamente (por defecto cada **60 min**, rango `15–480` min) ubicación, IP y estado de salud del dispositivo hacia `inventory-node` (`ADR-009` con compactación de snapshots `CONFORME`).
+* **Zero-Secrets (ADR-010)**: Sin API Keys compartidas en código fuente ni `.apk`; vinculación en 2 fases mediante ticket temporal (**QR / `ENR-...`**, TTL 10 min) canjeado por token criptográfico individual (`dtv1.`) cifrado en hardware (`Android Keystore`, Fail-Closed sin fallback en texto plano).
+* **Anti-Sabotaje & Auditoría (ADR-011)**: Detecta `PERMISOS_UBICACION_REVOCADOS`, `GPS_DESACTIVADO`, `MOCK_LOCATION_DETECTED` y emite latido + revocación remota al desvincular (`DISPOSITIVO_DESVINCULADO`).
 
 ---
 
-## 🖥️ 3. Visualización y Control en Monitor con `scrcpy` (Iteración Rápida de UI)
+## 📲 2. Variantes del Instalador `.apk`
 
-Para facilitar el desarrollo, los ajustes visuales de la interfaz y la realización de pruebas de QA sin necesidad de manipular físicamente el teléfono, se utiliza **`scrcpy`** (Screen Copy).
+* **Piloto / Laboratorio (`debug`)**: [`ServiciosFLM.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/ServiciosFLM.apk) (copia de `app-flm-debug.apk`; acepta túnel USB `http://localhost:3000` o LAN Wi-Fi).
+* **Producción (`release` R8)**: `app/build/outputs/apk/flm/release/app-flm-release.apk` (`REQUIRE_HTTPS=true`, anti-SSRF que rechaza hosts locales/privados, certificado raíz de sistema estricto y firma `.jks`).
 
-### ¿Cómo funciona?
-* `scrcpy` se ejecuta **exclusivamente en tu computador**; en el teléfono **no se instala ninguna aplicación**.
-* Abre una ventana en tu monitor que proyecta la pantalla de tu celular en tiempo real (60 FPS, baja latencia) y te permite operar la aplicación usando el ratón y el teclado de tu equipo.
-
-### Paso 1: Instalación de `scrcpy` en Linux (Ubuntu)
-Abre tu terminal en el computador y ejecuta:
+### Comandos Rápidos USB (`adb` + `scrcpy`)
 ```bash
-sudo apt update && sudo apt install -y scrcpy
-```
-*(O vía snap si tu distribución lo prefiere: `sudo snap install scrcpy`)*.
+# Verificar teléfono conectado
+adb devices -l
 
-### Paso 2: Conectar el teléfono y proyectar pantalla
-1. Conecta el celular por cable USB con **Depuración por USB** activada.
-2. Habilita el túnel inverso para que el celular alcance el backend local:
-   ```bash
-   adb reverse tcp:3000 tcp:3000
-   ```
-3. Lanza la proyección en tu monitor:
-   ```bash
-   scrcpy
-   ```
-   *(Opciones útiles: `scrcpy --always-on-top` para mantener la ventana visible mientras editas código, o `scrcpy -m 1024` para optimizar ancho de banda).*
+# Instalar conservando sesión/permisos
+adb install -r ServiciosFLM.apk
 
-### Paso 3: Ciclo de Ajuste Visual en Vivo (3 a 5 segundos)
-Cuando se realicen cambios visuales en [`activity_main.xml`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/main/res/layout/activity_main.xml), colores o tipografías:
-```bash
-./gradlew installDebug
+# Abrir túneles inversos para pruebas con servidor local
+adb reverse tcp:3000 tcp:3000
+adb reverse tcp:4200 tcp:4200
+
+# Proyección en monitor (60 FPS, mouse + teclado)
+scrcpy
 ```
-Al ser una compilación incremental de recursos, la app se actualiza en el dispositivo en pocos segundos y verás el nuevo diseño reflejado directamente en la ventana de tu pantalla.
 
 ---
 
-## ⚙️ 4. Protocolo de Enrolamiento y Panel Técnico Oculto (`Servicios FLM`)
-
-Para evitar sospechas o sabotaje en las taquillas, la aplicación se muestra como **Servicios FLM** con una pantalla de inicio de sesión corporativa estándar:
+## ⚙️ 3. Flujo de Acceso y Vinculación por QR (`Servicios FLM`)
 
 ```text
 ┌───────────────────────────────────────────────┐
-│              [ LOGO BUS MACARENA ]            │
+│              [ LOGO CORPORATIVO ]             │
 │               FLOTA LA MACARENA               │
 │          Servicios Operativos y Soporte       │
 │                                               │
 │  👤 [ Usuario                               ] │
 │  🔒 [ Contraseña                            ] │
 │                                               │
-│           ¿Olvidó su contraseña?              │
-│                                               │
 │               [ ➔ INGRESAR ]                  │
 │                                               │
+│           ¿Olvidó su contraseña?              │
 │          v1.0.0 - Flota La Macarena S.A.      │
 └───────────────────────────────────────────────┘
 ```
 
-### Paso a Paso para Desbloquear el Panel Técnico (Solo TI / QA):
-1. **Acceso Unificado por Formulario Corporativo**:
-   * En el campo **Usuario**, ingresa cualquier identificador institucional (ej. `admin`, `ti` o tu nombre).
-   * En el campo **Contraseña**, ingresa la clave técnica activa:
-     * **Modo Online (Con Red / Servidor)**: Ingresa la contraseña vigente configurada en el portal web de Inventarios (ej: `FLM#Admin2029`).
-     * **Modo Offline (Sin Red / Bodega)**: Si el equipo no tiene internet ni cobertura celular, ingresa la llave maestra de emergencia: `FLM#Admin2026`.
-   * Presiona el botón **INGRESAR**.
-2. **Camuflaje Visual y Respuestas Realistas**:
-   * La ilustración del **microbús corporativo es estática** (sin gestos delatores) para asegurar el camuflaje total frente a operarios y pasajeros.
-   * Si un operario ingresa credenciales no autorizadas, la app responde con el mensaje estándar: *"Usuario o contraseña incorrectos. Por favor verifique sus datos."*
-   * El enlace **"¿Olvidó su contraseña?"** despliega un diálogo creíble que orienta al usuario hacia la Mesa de Ayuda de TI de Flota La Macarena, sin revelar detalles de telemetría.
-3. **Mecanismo Anti-Fuerza Bruta**:
-   * Al **3er intento consecutivo fallido**, la app activa un **bloqueo estricto por 5 minutos (300 segundos)** con cuenta regresiva en vivo, rechazando cualquier intento adicional.
-4. **Panel Técnico de Diagnóstico y Enrolamiento**:
-   Al autenticarse exitosamente, se abre la ventana técnica que incluye:
-   * **Tarjeta de Telemetría en Vivo**: Muestra la Placa, Estado del Agente, Último Latido y Coordenadas GPS reales detectadas.
-   * **Botón "Sincronizar Latido Ahora"**: Envía un reporte manual inmediato al backend.
-   * **Parámetros de Enrolamiento**:
-     * **Placa / Serial del Activo**: Identificador único del equipo (ej: `1528-007885`, `POS-BOG-01`).
-     * **URL del Servidor Receptor**: 
-       * Pruebas locales con cable USB / `adb reverse`: `http://localhost:3000`
-       * Pruebas Wi-Fi local: `http://192.168.1.X:3000`
-       * Producción: `https://inventario.flotalamacarena.com`
-     * **API Key de Telemetría**: Cabecera `X-Device-Api-Key` (`flm-telemetry-secret-key-2026`).
-     * **Intervalo de Latido**: En minutos (por defecto `15`).
-5. Presiona **Guardar y Enrolar**.
-6. **Permisos Críticos del Sistema Operativo**:
-   * **Ubicación**: Selecciona **"Permitir todo el tiempo"** (*Allow all the time*).
-   * **Optimización de Batería**: Selecciona **"Permitir"** en la exención de ahorro de batería.
+1. **Navegación**: tras escribir usuario y contraseña, **`Tab`** salta directo a **`INGRESAR`** y **`Enter`** envía el formulario.
+2. **Validación**: en equipos ya enrolados (`dtv1.`) consulta `POST /api/telemetry/admin-auth` sin fallback local si responde `401` (con bloqueo remoto `429`); sin conectividad en equipo enrolado abre solo en **Modo Diagnóstico (Solo Lectura)**, y en equipo nuevo sin vincular permite el acceso inicial para leer el QR.
+3. **Gestión de Dispositivo (`DayNight` Blanco Limpio / Modo Oscuro)**:
+   * Generar ticket temporal (**`Vigencia: 10 min`**) en el portal web (`Catálogos ➔ Telemetría`).
+   * En el móvil: tocar **`Leer código QR`** (completa automáticamente Placa, `Código ENR-...` y URL en segundo plano) o ingresar manualmente **Placa** + **`Código ENR-...`**.
+   * Ajustar intervalo (`60` min) y tocar **`Vincular Dispositivo`** (opcionalmente expandir `▸ Opciones avanzadas` en `debug` para ajustar URL local).
+   * Una vez vinculado, la tarjeta superior muestra **`● ENROLADO (Activo)`** y **`Credencial: Token activo`**.
 
 ---
 
-## 🧪 5. Matriz de Casos de Prueba para QA
+## 🧪 4. Matriz QA Viva — Cobertura Automatizada y Física
 
-| ID Caso | Escenario de Prueba | Procedimiento | Resultado Esperado | Criterio de Éxito |
-| :---: | :--- | :--- | :--- | :---: |
-| **CP-01** | **Seguridad Criptográfica y Rate Limiting** | Ingresar contraseñas erróneas (`1234`, `admin`, `clave`). Probar 3 veces consecutivas. Luego ingresar la clave válida. | Intentos 1 y 2 muestran *"Usuario o contraseña incorrectos."*. Al 3er intento bloquea por 300s. Con la clave válida abre el panel técnico. | ✅ Protección total contra fuerza bruta e intrusos. |
-| **CP-02** | **Sincronización Manual** | Presionar el botón *"Sincronizar Ahora"*. | El indicador cambia a *"Enviando latido..."* y en 1-2 segundos confirma *"Latido recibido exitosamente (200 OK)"*. | ✅ Las coordenadas se reflejan en el backend. |
-| **CP-03** | **Reporte Silencioso en Fondo** | Bloquear la pantalla del dispositivo durante 15 minutos sin abrir la app. | El demonio `WorkManager` emite el latido periódicamente sin encender la pantalla ni interrumpir al operario. | ✅ Latido visible en la base de datos de telemetría. |
-| **CP-04** | **Arranque en Frío tras Reinicio** | Apagar completamente el equipo y volver a encenderlo. | El `BootReceiver` intercepta `BOOT_COMPLETED` y programa las tareas de fondo de inmediato. | ✅ No se requiere abrir la aplicación tras encender la terminal. |
-| **CP-05** | **Permanencia en Geocerca** | Dispositivo ubicado dentro del radio de su sede asignada (ej: Terminal Salitre). | El backend responde estado `EN_GEOCERCA`. | ✅ No se disparan alertas de controversia. |
-| **CP-06** | **Desviación / Fuga de Geocerca** | Mover el dispositivo fuera del radio permitido o asignar placa asociada a otra sede. | El backend detecta la salida y detona: 1) Registro en bitácora de controversias, 2) Mensaje de WhatsApp Wasapi con mapa, 3) Correo a auditoría. | ✅ Alerta inmediata recibida por los supervisores. |
-| **CP-07** | **Compatibilidad AOSP (Sin GMS)** | Instalar y probar en una terminal **Topwise T6D** o **Ciontek CS30** sin servicios de Google. | El `HybridLocationProvider` conmuta limpiamente a `LocationManager` nativo y obtiene coordenadas satelitales directas. | ✅ Cero cierres forzosos (ANR / Crash). |
-| **CP-08** | **Detección de Mock GPS** | Activar una app de "Fake GPS" en el celular de prueba y simular una coordenada. | El agente detecta `location.isMock == true` y emite `tamperingAlert: "MOCK_LOCATION_DETECTED"`. | ✅ Identificación y reporte proactivo de intento de suplantación. |
-| **CP-09** | **Sabotaje: Permisos de GPS Revocados** | Ir a *Ajustes de Android -> Aplicaciones -> Servicios FLM -> Permisos* y retirar el permiso de Ubicación. | El agente detecta la revocación, NO falla silenciosamente: emite latido con `tamperingAlert: "PERMISOS_UBICACION_REVOCADOS"` con última coordenada e IP. | ✅ Alerta de sabotaje despachada al backend sin interrupción. |
-| **CP-10** | **Sabotaje: Interruptor GPS Apagado** | Bajar la barra de estado de Android y desactivar el icono de Ubicación / GPS. | El agente detecta el sensor apagado y despacha latido con `tamperingAlert: "GPS_DESACTIVADO"`, últimas coordenadas conocidas e IP. | ✅ Disparo de alerta de seguridad inmediata en Wasapi. |
-| **CP-11** | **Rotación Dinámica de Clave en Portal Web** | Cambiar la clave de telemetría en el portal web (ej: `FLM#Admin2029`). Abrir la app en el dispositivo. | La app valida en tiempo real contra `POST /api/telemetry/admin-auth` y acepta la nueva clave al instante sin reinstalar el binario. | ✅ Gobierno centralizado de credenciales para toda la flota. |
+### Nivel 1: Pruebas Unitarias JVM (Sin red / Sin BD)
+Ejecución: `./gradlew test` (cubre flavors `flm` y `generic` — **40/40** casos automatizados).
 
----
+| Suite | Casos | Qué Certifica | Estado |
+| :--- | :---: | :--- | :---: |
+| [`ValidateAdminPinUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/ValidateAdminPinUseCaseTest.kt) | 9 | Auth remota `200`, rechazo `401` sin bypass local en enrolados, modo diagnóstico solo lectura offline (`isReadOnlyOffline`), lockout `3/300s`, HTTP `429` sin fallback silencioso. | ✅ |
+| [`SendHeartbeatUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/SendHeartbeatUseCaseTest.kt) | 9 | Envío GPS + salud de dispositivo, sabotaje (`PERMISOS_UBICACION_REVOCADOS`, `GPS_DESACTIVADO`, `MOCK_LOCATION_DETECTED`), `sendAuditEvent`, auto-limpieza en `HTTP 401`. | ✅ |
+| [`EnrollWithTicketUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/EnrollWithTicketUseCaseTest.kt) | 5 | Canje de código corto `ENR-...`, parseo JSON QR, bloqueo `http://` y anti-SSRF IP privada en `release`, rechazo `410` sin alterar config previa. | ✅ |
+| [`SaveDeviceConfigUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/SaveDeviceConfigUseCaseTest.kt) | 5 | Validación de placa/URL, normalización a mayúsculas, preservación de `tokenPrefix` individual. | ✅ |
+| [`UnenrollDeviceUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/UnenrollDeviceUseCaseTest.kt) | 3 | Emisión de latido `DISPOSITIVO_DESVINCULADO`, revocación en `/devices/unenroll`, fallback `404`, bloqueo seguro sin red (`forceLocalOnly`). | ✅ |
+| [`HttpTelemetryGatewayTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/infrastructure/HttpTelemetryGatewayTest.kt) | 6 | Resolución IP, serialización JSON tipada y escape seguro, parseo `Retry-After` (`429`) y respuesta `dtv1.`. | ✅ |
+| [`ServerUrlValidatorTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/ServerUrlValidatorTest.kt) | 3 | HTTPS obligatorio + anti-SSRF (`localhost`, `127.0.0.1`, `10/172.16/192.168`, `.local`) en `release`; HTTP permitido en `debug`. | ✅ |
 
-## 🛠️ 6. Comandos Útiles de Diagnóstico y Auditoría
+### Nivel 2: Pruebas Físicas y de Campo (Dispositivo Real)
 
-Si durante las pruebas requieres monitorear en tiempo real la actividad interna del agente:
-
-### Ver los logs del agente en vivo:
-```bash
-adb logcat -s TelemetryAgent
-```
-
-### Forzar la ejecución inmediata del WorkManager (Sin esperar los 15 minutos):
-```bash
-adb shell cmd jobscheduler run -f com.flotalamacarena.telemetry 1
-```
-
-### Inspeccionar la base de datos de preferencias cifradas:
-```bash
-adb shell "run-as com.flotalamacarena.telemetry ls -la shared_prefs/"
-```
+| ID Caso | Escenario | Evidencia / Estado |
+| :--- | :--- | :--- |
+| **QA-MOB-01** | Camuflaje login (`Tab` ➔ `INGRESAR`, `Enter` sin crash, bloqueo local 3 intentos / 300 s, diálogo mesa de ayuda). | ✅ Certificado en Xiaomi `M2006C3MG` (Android 10 / MIUI). |
+| **QA-MOB-02** | Enrolamiento por código QR (`QrScannerActivity` offline) con autocompletado y emisión de token `dtv1.`. | ✅ Certificado en vivo (`1528-007885`). |
+| **QA-MOB-03** | Latido `CONFORME` + diagnóstico real (`precisionMetros`, `gpsProveedor`, `bateriaNivel`, `bateriaCargando`, `redTipo`) + compactación `ADR-009`. | ✅ Certificado (`1528-003000`: `0.10 km`, `fused`, `51–53%`, `CELULAR`). |
+| **QA-MOB-04** | Detección de sabotaje (`MOCK_LOCATION_DETECTED`, `GPS_DESACTIVADO`, `PERMISOS_UBICACION_REVOCADOS`) y auto-resolución `AUTO_NORMALIZADA`. | ✅ Certificado en smartphone. |
+| **QA-MOB-05** | Desvinculación sincronizada (`ADR-011`): emisión de `DISPOSITIVO_DESVINCULADO` + revocación remota `/devices/unenroll` + limpieza en `HTTP 401`. | 🔄 Implementado en Fase 5.17; validar ciclo final E2E tras cierre de Fase 5.18. |
+| **QA-MOB-06** | Regresión física en terminales POS **Ciontek CS30 / Topwise T6D** (Android 11+, arranque `BOOT_COMPLETED`, AOSP sin GMS, batería). | ⏳ Pendiente en despliegue piloto de taquilla. |
 
 ---
 
-## 👥 7. Responsables y Contacto Técnico
-* **Área Responsable**: Tecnología y Sistemas de Información — Flota La Macarena S.A.
-* **Documentación de Arquitectura**: [`PLAN_ARQUITECTURA.md`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/PLAN_ARQUITECTURA.md)
-* **Bitácora de Hitos**: [`BITACORA.md`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/BITACORA.md)
+## 🛠️ 5. Comandos Útiles de Diagnóstico
+
+```bash
+# Logs filtrados del agente (en debug)
+adb logcat -s TelemetryAgent TelemetryWorker BootReceiver HttpTelemetryGateway
+
+# Forzar ejecución de WorkManager en debug
+adb shell cmd jobscheduler run -f com.flotalamacarena.telemetry.debug 1
+```

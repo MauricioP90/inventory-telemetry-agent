@@ -1,5 +1,6 @@
 package com.flotalamacarena.telemetry.application.usecases
 
+import com.flotalamacarena.telemetry.application.validation.ServerUrlValidator
 import com.flotalamacarena.telemetry.domain.models.DeviceConfig
 import com.flotalamacarena.telemetry.domain.models.EnrollmentTicketResult
 import com.flotalamacarena.telemetry.domain.ports.ConfigRepository
@@ -59,21 +60,12 @@ class EnrollWithTicketUseCase(
             )
         }
 
-        val cleanServerUrl = (parsed.serverUrl?.takeIf { it.isNotBlank() } ?: serverUrlInput)
-            .trim()
-            .removeSuffix("/")
-        if (requireHttps) {
-            if (!cleanServerUrl.startsWith("https://")) {
-                return Result.ValidationError(
-                    "serverUrl",
-                    "En producción la URL del servidor debe comenzar con https://"
-                )
+        val rawServerUrl = parsed.serverUrl?.takeIf { it.isNotBlank() } ?: serverUrlInput
+        val cleanServerUrl = when (val urlCheck = ServerUrlValidator.validate(rawServerUrl, requireHttps)) {
+            is ServerUrlValidator.ValidationResult.Valid -> urlCheck.normalizedUrl
+            is ServerUrlValidator.ValidationResult.Invalid -> {
+                return Result.ValidationError("serverUrl", urlCheck.message)
             }
-        } else if (!cleanServerUrl.startsWith("http://") && !cleanServerUrl.startsWith("https://")) {
-            return Result.ValidationError(
-                "serverUrl",
-                "La URL del servidor debe comenzar con http:// o https://"
-            )
         }
 
         val validInterval = intervalMinutes.coerceIn(

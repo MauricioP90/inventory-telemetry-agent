@@ -25,7 +25,7 @@ class ValidateAdminPinUseCase(
 ) {
 
     sealed class AuthResult {
-        object Success : AuthResult()
+        data class Success(val isReadOnlyOffline: Boolean = false) : AuthResult()
         object InvalidCredentials : AuthResult()
         data class LockedOut(
             val remainingSeconds: Long,
@@ -72,8 +72,8 @@ class ValidateAdminPinUseCase(
             val placa = if (config.placa.isNotBlank()) config.placa else defaultFallbackDeviceId
 
             if (apiKey.isBlank()) {
-                // Sin API Key configurada (ej. primer enrolamiento release sin secrets.properties): validar localmente sin consumir rate-limit
-                return validateLocalHash(enteredSecret, currentTimeMillis)
+                // Primer arranque sin enrolar (Zero-Secrets): permite acceso completo para leer QR
+                return validateLocalHash(enteredSecret, currentTimeMillis, isReadOnlyOffline = false)
             }
 
             when (val remoteResult = telemetryGateway.verifyAdminPassword(
@@ -84,13 +84,13 @@ class ValidateAdminPinUseCase(
             )) {
                 is AdminAuthResult.Authorized -> {
                     resetLockout()
-                    return AuthResult.Success
+                    return AuthResult.Success(isReadOnlyOffline = false)
                 }
                 is AdminAuthResult.Unauthorized -> {
-                    // Si el servidor rechaza, se verifica si coincide con la clave maestra local de emergencia
-                    if (validateLocalHashDirect(enteredSecret)) {
+                    // Autoridad Única Online: en dispositivos ya enrolados no se permite bypass con la clave offline
+                    if (!config.isEnrolled && validateLocalHashDirect(enteredSecret)) {
                         resetLockout()
-                        return AuthResult.Success
+                        return AuthResult.Success(isReadOnlyOffline = false)
                     }
                     return registerFailedAttempt(currentTimeMillis)
                 }
@@ -107,14 +107,18 @@ class ValidateAdminPinUseCase(
                     )
                 }
                 is AdminAuthResult.NetworkUnavailable -> {
-                    // Fallback local: si el servidor está caído o sin red, recurre a la clave local
-                    return validateLocalHash(enteredSecret, currentTimeMillis)
+                    // Respaldo offline: si el equipo ya está enrolado entra únicamente en Modo Diagnóstico (Solo Lectura)
+                    return validateLocalHash(
+                        enteredSecret = enteredSecret,
+                        currentTimeMillis = currentTimeMillis,
+                        isReadOnlyOffline = config.isEnrolled
+                    )
                 }
             }
         }
 
         // Intento 2 (Fallback si no hay pasarela inyectada): Validación con Hash SHA-256 local
-        return validateLocalHash(enteredSecret, currentTimeMillis)
+        return validateLocalHash(enteredSecret, currentTimeMillis, isReadOnlyOffline = false)
     }
 
     private fun validateLocalHashDirect(enteredSecret: String): Boolean {
@@ -124,10 +128,14 @@ class ValidateAdminPinUseCase(
         return MessageDigest.isEqual(calcBytes, expectedBytes)
     }
 
-    private fun validateLocalHash(enteredSecret: String, currentTimeMillis: Long): AuthResult {
+    private fun validateLocalHash(
+        enteredSecret: String,
+        currentTimeMillis: Long,
+        isReadOnlyOffline: Boolean
+    ): AuthResult {
         return if (validateLocalHashDirect(enteredSecret)) {
             resetLockout()
-            AuthResult.Success
+            AuthResult.Success(isReadOnlyOffline = isReadOnlyOffline)
         } else {
             registerFailedAttempt(currentTimeMillis)
         }
@@ -157,7 +165,7 @@ class ValidateAdminPinUseCase(
         const val LOCKOUT_DURATION_MINUTES = 5L
         private const val DEFAULT_SALT = "FLM_TELEMETRY_SALT_2026_MACARENA"
 
-        // Hash SHA-256 de (DEFAULT_SALT + "FLM#Admin2026")
+        // Hash SHA-256 por defecto para fallback offline (personalizable vía secrets.properties)
         const val DEFAULT_HASHED_PASSWORD = "85f7c912e02e64abe758c264adaa3140cfd57f18e20ec71ee3777c1b2770472c"
 
         fun computeSha256(input: String): String {

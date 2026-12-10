@@ -64,7 +64,6 @@ android {
             buildConfigField("String", "DEFAULT_DEVICE_LABEL", buildConfigString("FLM-DEVICE"))
             buildConfigField("String", "PROD_SERVER_URL", buildConfigString(flmProdUrl))
             buildConfigField("String", "PREFS_NAME", buildConfigString("macarena_telemetry_secure_prefs"))
-            buildConfigField("String", "FALLBACK_PREFS_NAME", buildConfigString("macarena_telemetry_fallback_prefs"))
             buildConfigField("String", "WORK_NAME_PERIODIC", buildConfigString("macarena_telemetry_periodic_work"))
             buildConfigField("String", "WORK_NAME_ONETIME", buildConfigString("macarena_telemetry_onetime_work"))
             buildConfigField("String", "ADMIN_SALT", buildConfigString(flmSalt))
@@ -97,7 +96,6 @@ android {
             buildConfigField("String", "DEFAULT_DEVICE_LABEL", buildConfigString("CORP-DEVICE"))
             buildConfigField("String", "PROD_SERVER_URL", buildConfigString(wlProdUrl))
             buildConfigField("String", "PREFS_NAME", buildConfigString("telemetry_secure_prefs"))
-            buildConfigField("String", "FALLBACK_PREFS_NAME", buildConfigString("telemetry_fallback_prefs"))
             buildConfigField("String", "WORK_NAME_PERIODIC", buildConfigString("telemetry_periodic_work"))
             buildConfigField("String", "WORK_NAME_ONETIME", buildConfigString("telemetry_onetime_work"))
             buildConfigField("String", "ADMIN_SALT", buildConfigString(wlSalt))
@@ -138,8 +136,7 @@ android {
             applicationIdSuffix = ".debug"
             val debugApiKey = secretsProps.getProperty("DEVICE_TELEMETRY_API_KEY_DEBUG")
                 ?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?: "flm-telemetry-secret-key-2026"
+                ?: ""
             buildConfigField("String", "DEFAULT_API_KEY", buildConfigString(debugApiKey))
             buildConfigField("boolean", "REQUIRE_HTTPS", "false")
         }
@@ -193,8 +190,6 @@ dependencies {
     // Lector QR ligero offline (sin dependencia obligatoria de Play Services)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
-    // Pruebas Unitarias
+    // Pruebas Unitarias (Kotlin puro en JVM sin red/BD)
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }

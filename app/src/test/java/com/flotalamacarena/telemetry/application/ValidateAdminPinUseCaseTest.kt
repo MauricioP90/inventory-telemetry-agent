@@ -63,40 +63,45 @@ class ValidateAdminPinUseCaseTest {
 
         val result = useCase.execute("NuevaClaveRemota2027")
         assertTrue(result is ValidateAdminPinUseCase.AuthResult.Success)
+        assertTrue(!(result as ValidateAdminPinUseCase.AuthResult.Success).isReadOnlyOffline)
         assertEquals("NuevaClaveRemota2027", fakeGateway.lastPasswordChecked)
     }
 
     @Test
-    fun `cuando el backend remoto rechaza 401 Unauthorized debe retornar InvalidCredentials`() = runBlocking {
+    fun `en equipo enrolado cuando el backend remoto rechaza 401 no debe permitir bypass con clave local offline`() = runBlocking {
         fakeRepo.setConfigData(
             DeviceConfig(
                 placa = "POS-001",
-                serverUrl = "http://localhost:3000",
-                apiKey = "key123",
+                serverUrl = "https://inventario.flotalamacarena.com",
+                apiKey = "dtv1.abcd1234.secret",
                 isEnrolled = true
             )
         )
-        fakeGateway.authResponseToReturn = AdminAuthResult.Unauthorized("Clave invalida")
+        fakeGateway.authResponseToReturn = AdminAuthResult.Unauthorized("Credencial invalida")
 
-        val result = useCase.execute("clave-erronea")
-        assertTrue(result is ValidateAdminPinUseCase.AuthResult.InvalidCredentials)
+        val wrongRemote = useCase.execute("clave-erronea")
+        assertTrue(wrongRemote is ValidateAdminPinUseCase.AuthResult.InvalidCredentials)
+
+        // Incluso intentando la clave de emergencia local estando en linea y enrolado, el servidor es autoridad unica
+        val bypassAttempt = useCase.execute("FLM#Admin2026")
+        assertTrue(bypassAttempt is ValidateAdminPinUseCase.AuthResult.InvalidCredentials)
     }
 
     @Test
-    fun `cuando el backend esta caido o sin red debe hacer fallback a clave local`() = runBlocking {
+    fun `cuando el equipo enrolado esta sin red la clave local abre en modo solo lectura`() = runBlocking {
         fakeRepo.setConfigData(
             DeviceConfig(
                 placa = "POS-001",
-                serverUrl = "http://localhost:3000",
-                apiKey = "key123",
+                serverUrl = "https://inventario.flotalamacarena.com",
+                apiKey = "dtv1.abcd1234.secret",
                 isEnrolled = true
             )
         )
         fakeGateway.authResponseToReturn = AdminAuthResult.NetworkUnavailable("Connection timed out")
 
-        // Con clave local por defecto FLM#Admin2026 debe permitir acceso por fallback
         val result = useCase.execute("FLM#Admin2026")
         assertTrue(result is ValidateAdminPinUseCase.AuthResult.Success)
+        assertTrue((result as ValidateAdminPinUseCase.AuthResult.Success).isReadOnlyOffline)
     }
 
     @Test
@@ -179,6 +184,7 @@ class ValidateAdminPinUseCaseTest {
 
         val result = releaseLikeUseCase.execute("FLM#Admin2026")
         assertTrue(result is ValidateAdminPinUseCase.AuthResult.Success)
+        assertTrue(!(result as ValidateAdminPinUseCase.AuthResult.Success).isReadOnlyOffline)
         assertEquals(0, fakeGateway.callsCount)
     }
 

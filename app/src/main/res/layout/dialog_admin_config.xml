@@ -81,6 +81,35 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
+        <!-- Banner de Modo Diagnóstico (Solo Lectura) cuando entra sin red con clave de emergencia -->
+        <LinearLayout
+            android:id="@+id/cardReadOnlyOfflineBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_badge_warning"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="● MODO DIAGNÓSTICO (SOLO LECTURA)"
+                android:textColor="@color/status_warning"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Acceso de respaldo sin conexión. Para editar parámetros, renovar o desvincular, ingrese con red usando la clave del servidor."
+                android:textColor="@color/admin_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <!-- Tarjeta de Estado y Diagnóstico (Visible cuando YA está enrolado) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardDiagnosticEnrolled"

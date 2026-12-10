@@ -21,8 +21,7 @@ class TelemetryApplication : Application() {
             val configRepo = SecureConfigRepository(
                 context = this,
                 defaultServerUrl = AppBrandDefaults.defaultServerUrl,
-                prefsName = BuildConfig.PREFS_NAME,
-                fallbackPrefsName = BuildConfig.FALLBACK_PREFS_NAME
+                prefsName = BuildConfig.PREFS_NAME
             )
             if (configRepo.isEnrolled()) {
                 val config = configRepo.getConfig()

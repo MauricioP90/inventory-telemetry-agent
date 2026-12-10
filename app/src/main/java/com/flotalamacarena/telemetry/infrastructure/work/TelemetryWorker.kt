@@ -30,8 +30,7 @@ class TelemetryWorker(
         val configRepo = SecureConfigRepository(
             context = applicationContext,
             defaultServerUrl = AppBrandDefaults.defaultServerUrl,
-            prefsName = BuildConfig.PREFS_NAME,
-            fallbackPrefsName = BuildConfig.FALLBACK_PREFS_NAME
+            prefsName = BuildConfig.PREFS_NAME
         )
         val locationProvider = HybridLocationProvider(applicationContext)
         val gateway = HttpTelemetryGateway()

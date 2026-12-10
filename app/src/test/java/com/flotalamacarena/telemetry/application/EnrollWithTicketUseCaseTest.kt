@@ -92,6 +92,21 @@ class EnrollWithTicketUseCaseTest {
     }
 
     @Test
+    fun `en modo release con requireHttps debe rechazar host local o IP privada en QR (anti-SSRF)`() = runBlocking {
+        val qrJson = """{"v":1,"serverUrl":"https://192.168.1.50:3000","placa":"POS-100","enrollmentCode":"ENR-AA11-BB22"}"""
+        val result = useCase.execute(
+            rawTicketOrQr = qrJson,
+            placaInput = "",
+            serverUrlInput = "",
+            requireHttps = true
+        )
+
+        assertTrue(result is EnrollWithTicketUseCase.Result.ValidationError)
+        assertEquals("serverUrl", (result as EnrollWithTicketUseCase.Result.ValidationError).field)
+        assertEquals(0, fakeGateway.calls)
+    }
+
+    @Test
     fun `cuando servidor rechaza ticket expirado o usado debe retornar ServerRejected sin alterar config`() = runBlocking {
         fakeRepo.saveConfig(DeviceConfig(placa = "OLD-1", serverUrl = "https://a.com", apiKey = "old", isEnrolled = true))
         fakeGateway.enrollResult = EnrollmentTicketResult.Rejected(410, "Ticket expirado o ya consumido.")
