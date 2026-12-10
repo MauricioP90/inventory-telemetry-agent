@@ -29,9 +29,9 @@ El instalador compilado listo para usar se encuentra en las siguientes ubicacion
 
 ### En este Computador:
 * **Acceso Directo (Raíz del Proyecto)**:  
-  📁 [`/home/tecnologia17/desarrollo/inventory-telemetry-agent/ServiciosFLM.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/ServiciosFLM.apk) *(18 MB)*
+  📁 [`/home/tecnologia17/desarrollo/inventory-telemetry-agent/ServiciosFLM.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/ServiciosFLM.apk) *(24 MB — compilación debug lista para pruebas piloto en campo)*
 * **Ruta de Compilación Gradle**:  
-  📁 [`app/build/outputs/apk/flm/debug/app-flm-debug.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/build/outputs/apk/flm/debug/app-flm-debug.apk) *(y variantes `release` optimizadas en `app/build/outputs/apk/flm/release/` y `generic/release/`)*
+  📁 [`app/build/outputs/apk/flm/debug/app-flm-debug.apk`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/build/outputs/apk/flm/debug/app-flm-debug.apk) *(variantes `release` livianas con R8 de **3.9 MB** `flm` y **3.6 MB** `generic` en `app/build/outputs/apk/*/release/`, requieren firma `.jks` en `release-key.properties` para instalar en producción)*
 
 ### En el Celular de Prueba:
 * **Carpeta Descargas**:  
@@ -118,19 +118,28 @@ El proceso de enrolamiento se realiza **una sola vez** al entregar el equipo a l
 > [!CAUTION]
 > **Bloqueo de Seguridad**: Si se ingresa una contraseña incorrecta **3 veces consecutivas**, la app se bloqueará localmente por **5 minutos (300 segundos)** con un contador en pantalla. Adicionalmente, el servidor central limita a **5 intentos cada 15 minutos** (`HTTP 429`), mostrando el tiempo de espera cuando aplique.
 
-### Paso 4: Completar los Parámetros del Dispositivo
-En el diálogo de enrolamiento que se abrirá:
-1. **Placa del Activo**: Ingresa la placa exacta del inventario (ej: `1528-007885` o `1528-003000`).
-2. **URL del Servidor**:
+### Paso 4: Vincular el Dispositivo mediante Ticket / Código QR
+Antes de este paso, genera un ticket temporal (**Vigencia: 10 min**) en el portal web (**`Catálogos ➔ Telemetría ➔ Enrolar / Rotar Dispositivo`**).
+
+En la ventana **Gestión de Dispositivo** que se abrirá en el celular o POS:
+1. **Opción rápida con cámara (Recomendada)**:
+   * Toca el botón **`Leer código QR`** (otorga permiso de **Cámara** si Android lo solicita) y apunta al QR en pantalla del portal web.
+   * La app completará automáticamente la **Placa / Serial del Activo**, el **`Código ENR-...`** y la dirección del servidor sin exponer claves ni JSON en pantalla.
+2. **Opción manual (equipos sin cámara o ingreso por teclado)**:
+   * Digita la **Placa / Serial del Activo** exacta del inventario (ej: `1528-007885` o `1528-003000`).
+   * En la tarjeta **`Ingreso de Ticket`**, escribe el **`Código ENR-...`** (o usa el icono de portapapeles para pegarlo).
+3. **Intervalo de reporte**: `60` minutos por defecto (recomendado; configurable entre `15` y `480` minutos).
+4. *(Solo pruebas locales o servidores personalizados)*: toca **`▸ Opciones avanzadas (URL del servidor)`** para ajustar el destino:
    * Pruebas locales por USB (`adb reverse`): `http://localhost:3000`
    * Red local Wi-Fi: `http://192.168.1.X:3000`
    * Servidor de Producción: `https://inventario.flotalamacarena.com`
-3. **API Key de Telemetría**: `flm-telemetry-secret-key-2026`
-4. **Intervalo de Latido**: `60` minutos (recomendado por defecto; configurable entre `15` y `480` minutos).
-5. Presiona **"Guardar y Enrolar"**.
+5. Presiona **`Vincular Dispositivo`**. Al completar, la tarjeta superior confirmará **`● ENROLADO (Activo)`** y **`Credencial: Token activo`**.
+
+> [!TIP]
+> Si posteriormente necesitas ajustar solo la frecuencia de reporte, abre el panel TI, cambia el intervalo y toca **`Guardar Configuración`**. Para reasignar el equipo o emitir nueva credencial usa **`Renovar vínculo con nuevo Ticket`** o **`Desvincular este dispositivo`**.
 
 ### Paso 5: Conceder los Permisos del Sistema Operativo
-La aplicación te solicitará permisos vitales en Android:
+Tras vincular el equipo, la aplicación te solicitará los permisos necesarios en Android:
 1. **Permiso de Ubicación**:
    * Selecciona **"Mientras la app esté en uso"**, y cuando el sistema abra la configuración de Android, cambia la opción a:  
      👉 **"Permitir todo el tiempo"** (*Allow all the time*).  
