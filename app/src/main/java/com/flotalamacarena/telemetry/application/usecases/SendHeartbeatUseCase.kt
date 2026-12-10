@@ -1,5 +1,6 @@
 package com.flotalamacarena.telemetry.application.usecases
 
+import com.flotalamacarena.telemetry.domain.models.DeviceConfig
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
 import com.flotalamacarena.telemetry.domain.models.LocationPoint
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
@@ -59,26 +60,17 @@ class SendHeartbeatUseCase(
                 redTipo = health?.networkType
             )
 
-            return telemetryGateway.sendHeartbeat(
+            val result = telemetryGateway.sendHeartbeat(
                 heartbeat = alertHeartbeat,
                 serverUrl = config.serverUrl,
                 apiKey = config.apiKey
             )
+            handlePostSendSideEffects(config, result, null)
+            return result
         }
 
         // 2. Obtener ubicación actual con timeout o recurrir a la última registrada
-        val location: LocationPoint? = locationProvider.getCurrentLocation(timeoutMillis = 15000L)
-            ?: locationProvider.getLastKnownLocation()
-            ?: run {
-                val lastCoords = configRepository.getLastKnownCoordinates()
-                if (lastCoords != null) {
-                    LocationPoint(
-                        latitude = lastCoords.first,
-                        longitude = lastCoords.second,
-                        provider = "cache"
-                    )
-                } else null
-            }
+        val location: LocationPoint? = resolveBestLocation(timeoutMillis = 15000L)
 
         if (location == null || !location.isValidCoordinates) {
             return HeartbeatResult.Error(
@@ -93,6 +85,60 @@ class SendHeartbeatUseCase(
             tamperingAlert = "MOCK_LOCATION_DETECTED"
         }
 
+        val result = buildAndSendHeartbeat(
+            config = config,
+            location = location,
+            tamperingAlert = tamperingAlert
+        )
+        handlePostSendSideEffects(config, result, location)
+        return result
+    }
+
+    /**
+     * Emite un latido inmediato de auditoría (por ejemplo, al desvincular el equipo manualmente)
+     * reutilizando las mejores coordenadas disponibles o las últimas almacenadas.
+     */
+    suspend fun sendAuditEvent(
+        alertCode: String,
+        locationTimeoutMillis: Long = 5000L
+    ): HeartbeatResult {
+        val config = configRepository.getConfig()
+        if (!config.isEnrolled || !config.isValid) {
+            return HeartbeatResult.Skipped("Dispositivo no enrolado o configuración incompleta.")
+        }
+
+        val resolvedLocation = if (locationProvider.hasLocationPermission() && locationProvider.isLocationEnabled()) {
+            resolveBestLocation(timeoutMillis = locationTimeoutMillis)
+        } else {
+            null
+        } ?: configRepository.getLastKnownCoordinates()?.let { coords ->
+            LocationPoint(latitude = coords.first, longitude = coords.second, provider = "cache")
+        } ?: LocationPoint(latitude = 0.0, longitude = 0.0, provider = "none")
+
+        return buildAndSendHeartbeat(
+            config = config,
+            location = resolvedLocation,
+            tamperingAlert = alertCode
+        )
+    }
+
+    private suspend fun resolveBestLocation(timeoutMillis: Long): LocationPoint? {
+        return locationProvider.getCurrentLocation(timeoutMillis = timeoutMillis)
+            ?: locationProvider.getLastKnownLocation()
+            ?: configRepository.getLastKnownCoordinates()?.let { lastCoords ->
+                LocationPoint(
+                    latitude = lastCoords.first,
+                    longitude = lastCoords.second,
+                    provider = "cache"
+                )
+            }
+    }
+
+    private suspend fun buildAndSendHeartbeat(
+        config: DeviceConfig,
+        location: LocationPoint,
+        tamperingAlert: String?
+    ): HeartbeatResult {
         val ipAddress = ipResolver.resolveIpAddress()
         val health = deviceHealthProvider?.captureHealthSnapshot()
 
@@ -111,20 +157,27 @@ class SendHeartbeatUseCase(
             redTipo = health?.networkType
         )
 
-        val result = telemetryGateway.sendHeartbeat(
+        return telemetryGateway.sendHeartbeat(
             heartbeat = heartbeat,
             serverUrl = config.serverUrl,
             apiKey = config.apiKey
         )
+    }
 
-        if (result is HeartbeatResult.Success) {
+    private fun handlePostSendSideEffects(
+        config: DeviceConfig,
+        result: HeartbeatResult,
+        location: LocationPoint?
+    ) {
+        if (result is HeartbeatResult.Success && location != null && location.isValidCoordinates) {
             configRepository.saveLastKnownLocation(
                 lat = location.latitude,
                 lng = location.longitude,
-                timestamp = heartbeat.timestamp
+                timestamp = System.currentTimeMillis()
             )
+        } else if (config.usesIndividualToken && result is HeartbeatResult.Error && result.statusCode == 401) {
+            // Si el token individual dtv1 fue revocado desde el portal web, sincroniza el estado local
+            configRepository.clearConfig()
         }
-
-        return result
     }
 }

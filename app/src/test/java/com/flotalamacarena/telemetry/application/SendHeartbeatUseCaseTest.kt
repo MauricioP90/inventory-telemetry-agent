@@ -228,6 +228,58 @@ class SendHeartbeatUseCaseTest {
         assertEquals("CELULAR", sent.redTipo)
     }
 
+    @Test
+    fun `token individual dtv1 revocado con 401 debe limpiar configuracion local`() = runBlocking {
+        fakeConfigRepo.setConfigData(
+            DeviceConfig(
+                placa = "1528-007885",
+                serverUrl = "http://localhost:3000",
+                apiKey = "dtv1.abcd1234.secret",
+                isEnrolled = true,
+                tokenPrefix = "dtv1.abcd1234"
+            )
+        )
+        fakeLocationProvider.currentLocationPoint = LocationPoint(
+            latitude = 4.70945,
+            longitude = -74.06176,
+            provider = "fused"
+        )
+        fakeGateway.nextHeartbeatResult = HeartbeatResult.Error(
+            reason = "Token revocado",
+            statusCode = 401,
+            canRetry = false,
+            isNetworkError = false
+        )
+
+        val result = useCase.execute()
+
+        assertTrue(result is HeartbeatResult.Error)
+        assertEquals(false, fakeConfigRepo.isEnrolled())
+        assertEquals("", fakeConfigRepo.getConfig().apiKey)
+    }
+
+    @Test
+    fun `sendAuditEvent debe emitir latido inmediato con alerta DISPOSITIVO_DESVINCULADO`() = runBlocking {
+        fakeConfigRepo.setConfigData(
+            DeviceConfig(
+                placa = "1528-007885",
+                serverUrl = "http://localhost:3000",
+                apiKey = "dtv1.abcd1234.secret",
+                isEnrolled = true
+            )
+        )
+        fakeConfigRepo.saveLastKnownLocation(4.70945, -74.06176, 12345L)
+        fakeIpResolver.ipToReturn = "192.168.1.99"
+
+        val result = useCase.sendAuditEvent("DISPOSITIVO_DESVINCULADO")
+
+        assertTrue(result is HeartbeatResult.Success)
+        val sent = fakeGateway.sentHeartbeats.single()
+        assertEquals("1528-007885", sent.placa)
+        assertEquals("DISPOSITIVO_DESVINCULADO", sent.tamperingAlert)
+        assertEquals("192.168.1.99", sent.ipAddress)
+    }
+
     // Fakes
     class FakeConfigRepository : ConfigRepository {
         private var currentConfig = DeviceConfig()
@@ -267,6 +319,7 @@ class SendHeartbeatUseCaseTest {
 
     class FakeTelemetryGateway : TelemetryGateway {
         val sentHeartbeats = mutableListOf<TelemetryHeartbeat>()
+        var nextHeartbeatResult: HeartbeatResult = HeartbeatResult.Success("OK", 201)
 
         override suspend fun sendHeartbeat(
             heartbeat: TelemetryHeartbeat,
@@ -274,7 +327,7 @@ class SendHeartbeatUseCaseTest {
             apiKey: String
         ): HeartbeatResult {
             sentHeartbeats.add(heartbeat)
-            return HeartbeatResult.Success("OK", 201)
+            return nextHeartbeatResult
         }
 
         override suspend fun verifyAdminPassword(

@@ -12,8 +12,10 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -26,6 +28,7 @@ import com.flotalamacarena.telemetry.application.usecases.EnrollWithTicketUseCas
 import com.flotalamacarena.telemetry.application.usecases.GetDeviceConfigUseCase
 import com.flotalamacarena.telemetry.application.usecases.SaveDeviceConfigUseCase
 import com.flotalamacarena.telemetry.application.usecases.SendHeartbeatUseCase
+import com.flotalamacarena.telemetry.application.usecases.UnenrollDeviceUseCase
 import com.flotalamacarena.telemetry.application.usecases.ValidateAdminPinUseCase
 import com.flotalamacarena.telemetry.databinding.ActivityMainBinding
 import com.flotalamacarena.telemetry.databinding.DialogAdminConfigBinding
@@ -96,6 +99,9 @@ class MainActivity : AppCompatActivity() {
     private val sendHeartbeatUseCase by lazy {
         SendHeartbeatUseCase(configRepo, locationProvider, telemetryGateway, ipResolver, deviceHealthProvider)
     }
+    private val unenrollDeviceUseCase by lazy {
+        UnenrollDeviceUseCase(configRepo, sendHeartbeatUseCase, telemetryGateway)
+    }
 
     // Launcher para permisos de ubicación en primer plano
     private val locationPermissionLauncher = registerForActivityResult(
@@ -164,11 +170,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var isPasswordVisible = false
+    private var isLoggingIn = false
 
     private fun setupListeners() {
         // Botón Ingresar del formulario de login corporativo (Acceso 1)
         binding.btnLogin.setOnClickListener {
             handleLoginAttempt()
+        }
+
+        binding.etPassword.setOnEditorActionListener { _, actionId, event ->
+            val isEnterKey = event?.keyCode == KeyEvent.KEYCODE_ENTER ||
+                event?.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (isEnterKey && event?.action == KeyEvent.ACTION_UP) {
+                return@setOnEditorActionListener true
+            }
+            val isSubmitAction = actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_GO ||
+                (isEnterKey && event?.action == KeyEvent.ACTION_DOWN)
+            if (isSubmitAction) {
+                handleLoginAttempt()
+                true
+            } else {
+                false
+            }
         }
 
         // Toggle sutil para mostrar u ocultar contraseña
@@ -194,6 +218,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleLoginAttempt() {
+        if (isLoggingIn) return
         hideKeyboard()
         val username = binding.etUsername.text.toString().trim()
         val password = binding.etPassword.text.toString().trim()
@@ -448,6 +473,9 @@ class MainActivity : AppCompatActivity() {
                         }
                         is HeartbeatResult.Error -> {
                             dialogBinding.tvDiagLastHeartbeat.text = "Error: ${result.reason}"
+                            if (result.statusCode == 401) {
+                                updateAdminDialogState()
+                            }
                             showSnackbar("⚠️ ${result.reason}", isError = true)
                         }
                     }
@@ -565,16 +593,64 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Desvincular dispositivo con confirmación
+        // Desvincular dispositivo emitiendo latido de auditoría y sincronizando con el servidor
         dialogBinding.btnUnenroll.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Confirmar Desvinculación")
-                .setMessage("¿Desea eliminar las credenciales y desvincular este dispositivo?")
+                .setMessage("Se notificará la desvinculación al servidor central y se eliminarán las credenciales de este dispositivo.")
                 .setPositiveButton("Sí, Desvincular") { _, _ ->
-                    configRepo.clearConfig()
-                    workScheduler.cancelAllTelemetry()
-                    showSnackbar("Dispositivo desvinculado correctamente.")
-                    dialog.dismiss()
+                    dialogBinding.btnUnenroll.isEnabled = false
+                    showInlineFeedback("Emitiendo notificación y desvinculando...")
+
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        val unenrollResult = unenrollDeviceUseCase.execute(forceLocalOnly = false)
+                        withContext(Dispatchers.Main) {
+                            dialogBinding.btnUnenroll.isEnabled = true
+                            when (unenrollResult) {
+                                is UnenrollDeviceUseCase.Result.SyncedSuccess -> {
+                                    workScheduler.cancelAllTelemetry()
+                                    showSnackbar("✅ Dispositivo desvinculado y notificado al servidor.")
+                                    dialog.dismiss()
+                                }
+                                is UnenrollDeviceUseCase.Result.PartialBackendMissing -> {
+                                    workScheduler.cancelAllTelemetry()
+                                    val msg = if (unenrollResult.auditHeartbeatSent) {
+                                        "ℹ️ Latido de desvinculación enviado. Equipo desvinculado localmente."
+                                    } else {
+                                        "ℹ️ Equipo desvinculado localmente."
+                                    }
+                                    showSnackbar(msg)
+                                    dialog.dismiss()
+                                }
+                                is UnenrollDeviceUseCase.Result.LocalOnlyCleared -> {
+                                    workScheduler.cancelAllTelemetry()
+                                    showSnackbar("Dispositivo desvinculado localmente.")
+                                    dialog.dismiss()
+                                }
+                                is UnenrollDeviceUseCase.Result.NetworkBlocked -> {
+                                    showInlineFeedback(
+                                        "Sin conexión para notificar al servidor: ${unenrollResult.reason}",
+                                        isError = true
+                                    )
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("Sin conexión con el servidor")
+                                        .setMessage("No se pudo confirmar la revocación en el servidor (${unenrollResult.reason}). ¿Desea desvincular únicamente en este dispositivo?")
+                                        .setPositiveButton("Desvincular solo aquí") { _, _ ->
+                                            lifecycleScope.launch(Dispatchers.IO) {
+                                                unenrollDeviceUseCase.execute(forceLocalOnly = true)
+                                                withContext(Dispatchers.Main) {
+                                                    workScheduler.cancelAllTelemetry()
+                                                    showSnackbar("Dispositivo desvinculado localmente.")
+                                                    dialog.dismiss()
+                                                }
+                                            }
+                                        }
+                                        .setNegativeButton("Cancelar", null)
+                                        .show()
+                                }
+                            }
+                        }
+                    }
                 }
                 .setNegativeButton("Cancelar", null)
                 .show()
@@ -584,8 +660,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setLoading(loading: Boolean) {
+        isLoggingIn = loading
         binding.progressBar.visibility = if (loading) View.VISIBLE else View.GONE
-        binding.btnLogin.isEnabled = !loading
+        binding.btnLogin.isClickable = !loading
+        binding.btnLogin.alpha = if (loading) 0.7f else 1.0f
     }
 
     private fun hideKeyboard() {

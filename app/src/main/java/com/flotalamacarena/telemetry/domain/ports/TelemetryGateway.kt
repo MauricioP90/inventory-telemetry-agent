@@ -4,6 +4,7 @@ import com.flotalamacarena.telemetry.domain.models.AdminAuthResult
 import com.flotalamacarena.telemetry.domain.models.EnrollmentTicketResult
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
+import com.flotalamacarena.telemetry.domain.models.UnenrollResult
 
 /**
  * Puerto de comunicación hacia el backend receptor de telemetría (inventory-node).
@@ -29,5 +30,13 @@ interface TelemetryGateway {
         deviceFingerprint: String
     ): EnrollmentTicketResult {
         return EnrollmentTicketResult.NetworkUnavailable("Canje de tickets no implementado en esta pasarela.")
+    }
+
+    suspend fun unenrollDevice(
+        serverUrl: String,
+        apiKey: String,
+        reason: String = "DESVINCULADO_DESDE_MOVIL"
+    ): UnenrollResult {
+        return UnenrollResult.Success
     }
 }

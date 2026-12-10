@@ -5,6 +5,7 @@ import com.flotalamacarena.telemetry.domain.models.AdminAuthResult
 import com.flotalamacarena.telemetry.domain.models.EnrollmentTicketResult
 import com.flotalamacarena.telemetry.domain.models.HeartbeatResult
 import com.flotalamacarena.telemetry.domain.models.TelemetryHeartbeat
+import com.flotalamacarena.telemetry.domain.models.UnenrollResult
 import com.flotalamacarena.telemetry.domain.ports.TelemetryGateway
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -219,6 +220,58 @@ class HttpTelemetryGateway(
         }
     }
 
+    override suspend fun unenrollDevice(
+        serverUrl: String,
+        apiKey: String,
+        reason: String
+    ): UnenrollResult = withContext(Dispatchers.IO) {
+        val endpoint = buildPathEndpoint(serverUrl, ENDPOINT_UNENROLL)
+        val jsonBody = JSONObject().apply {
+            put("reason", reason)
+        }.toString()
+
+        val mediaType = "application/json; charset=utf-8".toMediaType()
+        val request = Request.Builder()
+            .url(endpoint)
+            .addHeader(HEADER_API_KEY, apiKey)
+            .addHeader("Accept", "application/json")
+            .post(jsonBody.toRequestBody(mediaType))
+            .build()
+
+        try {
+            client.newCall(request).execute().use { response ->
+                val statusCode = response.code
+                val responseBody = response.body?.string() ?: ""
+
+                when {
+                    statusCode in 200..299 -> {
+                        Log.i(TAG, "🔓 Desvinculación confirmada por el servidor ($statusCode).")
+                        UnenrollResult.Success
+                    }
+                    statusCode == 404 || statusCode == 405 -> {
+                        Log.w(TAG, "ℹ️ Endpoint de desvinculación aún no disponible en servidor ($statusCode).")
+                        UnenrollResult.NotSupported("El servidor aún no soporta revocación remota desde móvil (HTTP $statusCode).")
+                    }
+                    statusCode == 401 || statusCode == 403 -> {
+                        val msg = extractJsonMessage(responseBody)
+                            ?: "Token ya revocado o sin permiso (HTTP $statusCode)."
+                        Log.w(TAG, "⛔ Desvinculación con credencial inválida ($statusCode): $msg")
+                        UnenrollResult.Rejected(statusCode, msg)
+                    }
+                    else -> {
+                        UnenrollResult.NetworkUnavailable("Error temporal del servidor al desvincular (HTTP $statusCode).")
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            Log.w(TAG, "📡 Servidor inalcanzable al desvincular (${e.javaClass.simpleName}): ${e.message}")
+            UnenrollResult.NetworkUnavailable(e.message ?: "Servidor inalcanzable")
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ Error inesperado al desvincular dispositivo: ${e.message}", e)
+            UnenrollResult.NetworkUnavailable(e.message ?: "Error desconocido")
+        }
+    }
+
     private fun buildEndpoint(baseUrl: String): String = buildPathEndpoint(baseUrl, ENDPOINT_PATH)
 
     private fun buildAdminAuthEndpoint(baseUrl: String): String = buildPathEndpoint(baseUrl, ENDPOINT_ADMIN_AUTH)
@@ -237,6 +290,7 @@ class HttpTelemetryGateway(
         private const val ENDPOINT_PATH = "/api/telemetry/heartbeat"
         private const val ENDPOINT_ADMIN_AUTH = "/api/telemetry/admin-auth"
         private const val ENDPOINT_ENROLL = "/api/telemetry/devices/enroll"
+        private const val ENDPOINT_UNENROLL = "/api/telemetry/devices/unenroll"
         private const val HEADER_API_KEY = "X-Device-Api-Key"
         private const val DEFAULT_RATE_LIMIT_SECONDS = 900L
 
