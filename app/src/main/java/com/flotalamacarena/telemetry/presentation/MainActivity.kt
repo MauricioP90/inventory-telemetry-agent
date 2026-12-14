@@ -194,7 +194,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 is ValidateAdminPinUseCase.AuthResult.InvalidCredentials -> {
                     binding.etPassword.setText("")
-                    showSnackbar(getString(R.string.login_error_invalid_credentials), isError = true)
+                    showSnackbar(
+                        auth.customMessage ?: getString(R.string.login_error_invalid_credentials),
+                        isError = true
+                    )
                 }
             }
         }

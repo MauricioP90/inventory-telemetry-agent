@@ -137,8 +137,20 @@ class HttpTelemetryGateway(
                         AdminAuthResult.Authorized
                     }
                     401 -> {
-                        Log.w(TAG, "⛔ Credencial administrativa rechazada por el servidor (401): $responseBody")
-                        AdminAuthResult.Unauthorized("Credencial rechazada por el servidor central.")
+                        val serverMsg = extractJsonMessage(responseBody) ?: ""
+                        if (isDeviceTokenRevokedMessage(serverMsg)) {
+                            Log.w(TAG, "🔒 Token de dispositivo revocado o inválido al autenticar TI (401).")
+                            AdminAuthResult.DeviceTokenRevoked(
+                                serverMsg.ifBlank { "Token de dispositivo revocado o inexistente." }
+                            )
+                        } else {
+                            Log.w(
+                                TAG,
+                                if (BuildConfig.DEBUG) "⛔ Credencial administrativa rechazada (401): $responseBody"
+                                else "⛔ Credencial administrativa rechazada por el servidor (401)."
+                            )
+                            AdminAuthResult.Unauthorized("Credencial rechazada por el servidor central.")
+                        }
                     }
                     429 -> {
                         val retryAfterHeader = response.header("Retry-After")
@@ -389,6 +401,13 @@ class HttpTelemetryGateway(
                 retryAfterSeconds = resolvedSeconds,
                 message = serverMessage
             )
+        }
+
+        internal fun isDeviceTokenRevokedMessage(serverMessage: String): Boolean {
+            val normalized = serverMessage.lowercase()
+            return normalized.contains("token de dispositivo") ||
+                normalized.contains("token dtv1") ||
+                normalized.contains("x-device-api-key")
         }
 
         internal fun extractJsonMessage(responseBody: String): String? {

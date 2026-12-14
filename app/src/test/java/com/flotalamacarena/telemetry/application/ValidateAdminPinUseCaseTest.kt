@@ -88,6 +88,30 @@ class ValidateAdminPinUseCaseTest {
     }
 
     @Test
+    fun `cuando el token dtv1 fue revocado desde web debe limpiar config local y aceptar clave de aprovisionamiento`() = runBlocking {
+        fakeRepo.setConfigData(
+            DeviceConfig(
+                placa = "1528-007885",
+                serverUrl = "http://localhost:3000",
+                apiKey = "dtv1.747a7772.revoked",
+                isEnrolled = true
+            )
+        )
+        fakeGateway.authResponseToReturn = AdminAuthResult.DeviceTokenRevoked(
+            "Acceso denegado: token de dispositivo revocado o inexistente."
+        )
+
+        val wrongPw = useCase.execute("FLM#Admin2029")
+        assertTrue(wrongPw is ValidateAdminPinUseCase.AuthResult.InvalidCredentials)
+        assertTrue((wrongPw as ValidateAdminPinUseCase.AuthResult.InvalidCredentials).customMessage != null)
+        assertTrue(!fakeRepo.isEnrolled())
+
+        val provisionOk = useCase.execute("FLM#Admin2026")
+        assertTrue(provisionOk is ValidateAdminPinUseCase.AuthResult.Success)
+        assertTrue(!(provisionOk as ValidateAdminPinUseCase.AuthResult.Success).isReadOnlyOffline)
+    }
+
+    @Test
     fun `cuando el equipo enrolado esta sin red la clave local abre en modo solo lectura`() = runBlocking {
         fakeRepo.setConfigData(
             DeviceConfig(
@@ -225,7 +249,10 @@ class ValidateAdminPinUseCaseTest {
         override fun getConfig(): DeviceConfig = storedConfig
         override fun saveConfig(newConfig: DeviceConfig): Boolean = true
         override fun isEnrolled(): Boolean = storedConfig.isEnrolled
-        override fun clearConfig(): Boolean = true
+        override fun clearConfig(): Boolean {
+            storedConfig = DeviceConfig()
+            return true
+        }
         override fun saveLastKnownLocation(lat: Double, lng: Double, timestamp: Long) {}
         override fun getLastKnownCoordinates(): Pair<Double, Double>? = null
     }

@@ -68,16 +68,16 @@ scrcpy
 ## 🧪 4. Matriz QA Viva — Cobertura Automatizada y Física
 
 ### Nivel 1: Pruebas Unitarias JVM (Sin red / Sin BD)
-Ejecución: `./gradlew test` (cubre flavors `flm` y `generic` — **40/40** casos automatizados).
+Ejecución: `./gradlew test` (cubre flavors `flm` y `generic` — **42/42** casos automatizados).
 
 | Suite | Casos | Qué Certifica | Estado |
 | :--- | :---: | :--- | :---: |
-| [`ValidateAdminPinUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/ValidateAdminPinUseCaseTest.kt) | 9 | Auth remota `200`, rechazo `401` sin bypass local en enrolados, modo diagnóstico solo lectura offline (`isReadOnlyOffline`), lockout `3/300s`, HTTP `429` sin fallback silencioso. | ✅ |
+| [`ValidateAdminPinUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/ValidateAdminPinUseCaseTest.kt) | 10 | Auth remota `200`, rechazo `401` sin bypass local en enrolados, recuperación de token `dtv1.` revocado (`DeviceTokenRevoked`), modo diagnóstico solo lectura offline, lockout `3/300s`, HTTP `429`. | ✅ |
 | [`SendHeartbeatUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/SendHeartbeatUseCaseTest.kt) | 9 | Envío GPS + salud de dispositivo, sabotaje (`PERMISOS_UBICACION_REVOCADOS`, `GPS_DESACTIVADO`, `MOCK_LOCATION_DETECTED`), `sendAuditEvent`, auto-limpieza en `HTTP 401`. | ✅ |
 | [`EnrollWithTicketUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/EnrollWithTicketUseCaseTest.kt) | 5 | Canje de código corto `ENR-...`, parseo JSON QR, bloqueo `http://` y anti-SSRF IP privada en `release`, rechazo `410` sin alterar config previa. | ✅ |
 | [`SaveDeviceConfigUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/SaveDeviceConfigUseCaseTest.kt) | 5 | Validación de placa/URL, normalización a mayúsculas, preservación de `tokenPrefix` individual. | ✅ |
 | [`UnenrollDeviceUseCaseTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/UnenrollDeviceUseCaseTest.kt) | 3 | Emisión de latido `DISPOSITIVO_DESVINCULADO`, revocación en `/devices/unenroll`, fallback `404`, bloqueo seguro sin red (`forceLocalOnly`). | ✅ |
-| [`HttpTelemetryGatewayTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/infrastructure/HttpTelemetryGatewayTest.kt) | 6 | Resolución IP, serialización JSON tipada y escape seguro, parseo `Retry-After` (`429`) y respuesta `dtv1.`. | ✅ |
+| [`HttpTelemetryGatewayTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/infrastructure/HttpTelemetryGatewayTest.kt) | 7 | Resolución IP, serialización JSON tipada y escape seguro, parseo `Retry-After` (`429`), respuesta `dtv1.` y distinción `401` token revocado vs clave TI inválida. | ✅ |
 | [`ServerUrlValidatorTest.kt`](file:///home/tecnologia17/desarrollo/inventory-telemetry-agent/app/src/test/java/com/flotalamacarena/telemetry/application/ServerUrlValidatorTest.kt) | 3 | HTTPS obligatorio + anti-SSRF (`localhost`, `127.0.0.1`, `10/172.16/192.168`, `.local`) en `release`; HTTP permitido en `debug`. | ✅ |
 
 ### Nivel 2: Pruebas Físicas y de Campo (Dispositivo Real)

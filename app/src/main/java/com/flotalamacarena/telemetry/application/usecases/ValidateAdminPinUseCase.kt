@@ -26,7 +26,7 @@ class ValidateAdminPinUseCase(
 
     sealed class AuthResult {
         data class Success(val isReadOnlyOffline: Boolean = false) : AuthResult()
-        object InvalidCredentials : AuthResult()
+        data class InvalidCredentials(val customMessage: String? = null) : AuthResult()
         data class LockedOut(
             val remainingSeconds: Long,
             val isRemoteRateLimit: Boolean = false,
@@ -94,6 +94,18 @@ class ValidateAdminPinUseCase(
                     }
                     return registerFailedAttempt(currentTimeMillis)
                 }
+                is AdminAuthResult.DeviceTokenRevoked -> {
+                    // Si el token dtv1 fue revocado desde la web, limpiar estado local para permitir re-enrolamiento por QR
+                    configRepository.clearConfig()
+                    if (validateLocalHashDirect(enteredSecret)) {
+                        resetLockout()
+                        return AuthResult.Success(isReadOnlyOffline = false)
+                    }
+                    resetLockout()
+                    return AuthResult.InvalidCredentials(
+                        customMessage = "Este dispositivo fue revocado desde el portal web. Ingrese la clave local de aprovisionamiento para volver a vincularlo."
+                    )
+                }
                 is AdminAuthResult.RateLimited -> {
                     // HTTP 429: No hacer fallback silencioso al hash local cuando hubo conectividad.
                     val retrySeconds = remoteResult.retryAfterSeconds.coerceAtLeast(1L)
@@ -150,7 +162,7 @@ class ValidateAdminPinUseCase(
             val remainingSec = LOCKOUT_DURATION_MINUTES * 60L
             return AuthResult.LockedOut(remainingSeconds = remainingSec, isRemoteRateLimit = false)
         }
-        return AuthResult.InvalidCredentials
+        return AuthResult.InvalidCredentials()
     }
 
     fun resetLockout() {

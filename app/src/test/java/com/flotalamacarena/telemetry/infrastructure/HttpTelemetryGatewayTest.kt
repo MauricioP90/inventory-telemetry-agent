@@ -90,4 +90,23 @@ class HttpTelemetryGatewayTest {
         assertEquals("dtv1.abcd1234.secret999", enrolled?.deviceToken)
         assertEquals("dtv1.abcd1234", enrolled?.tokenPrefix)
     }
+
+    @Test
+    fun `isDeviceTokenRevokedMessage debe distinguir token revocado de clave TI invalida`() {
+        assertTrue(
+            HttpTelemetryGateway.isDeviceTokenRevokedMessage(
+                "Acceso denegado: token de dispositivo revocado o inexistente."
+            )
+        )
+        assertTrue(
+            HttpTelemetryGateway.isDeviceTokenRevokedMessage(
+                "Acceso denegado: formato de token dtv1 inválido."
+            )
+        )
+        assertTrue(
+            !HttpTelemetryGateway.isDeviceTokenRevokedMessage(
+                "Credencial administrativa inválida."
+            )
+        )
+    }
 }
